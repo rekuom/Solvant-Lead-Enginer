@@ -49,6 +49,7 @@ Set this once for the commands below: `export SUPABASE_URL=https://dfnaevcsergsp
    - repeat and vary queries with `qualified > 0`, especially where `progressed_by_human` or `won` is above zero;
    - drop queries with `total ≥ 5` and `qualified = 0`;
    - treat `corrected_by_human` as a warning that you're mis-qualifying a pattern.
+2a. **Re-check forum leads at the source.** Run `python -m signal_engine.discovery.platform.commercial forum-recheck`. It reads each qualified forum lead from the forum's own topic API and records it as open, closed (no longer accepting replies) or removed. Only open, recently confirmed leads count as "Ready to contact".
 2b. **Re-check live board leads.** Run `python -m signal_engine.discovery.platform.boards_reader recheck --limit 40`. It re-reads each saved board lead that is still open and records what the board states today. A page that merely loads is never treated as verified. The statuses are:
    - `verified_open`: the title, posting date and open status are all confirmed by the source;
    - `verified_posted`: the title and date are confirmed, but the source doesn't state availability;
@@ -90,6 +91,13 @@ Set this once for the commands below: `export SUPABASE_URL=https://dfnaevcsergsp
    - Prefer independently owned businesses in the **UK, Europe and the UAE**. Record the country only when the post states it.
    - Never invent details.
    - Put the stated budget in `budget` exactly as written (e.g. "€2,000", "£25/hour"). Never estimate one.
+**Qualify the Review queue automatically, every run.** This covers everything Run Discovery saved from the website, plus anything that arrived without a complete gate.
+   1. Run `python -m signal_engine.discovery.platform.commercial review-queue --out out/agent/review-YYYYMMDD.json`.
+   2. Read every record, opening the original only where the permitted-methods table allows.
+   3. Write `[{"id", "status", "gate"}]` to `out/agent/audit-YYYYMMDD.json`, using the same statuses and gate rules as above.
+   4. Run `python -m signal_engine.discovery.platform.commercial audit out/agent/audit-YYYYMMDD.json`.
+
+   Records you cannot qualify stay in Review. Never promote a record without evidence; only the owner may override, and an override needs a written reason.
 8. Write `out/agent/candidates-YYYYMMDD.json` as `{"candidates": [...], "searches": [...]}`. The folder is git-ignored; never commit it.
 9. Run `python -m signal_engine.discovery.platform.agent_ingest out/agent/boards-YYYYMMDD.json out/agent/candidates-YYYYMMDD.json --dry-run`, check the counts, then run it again without `--dry-run`. The search log is saved at the same time.
    - **Automatic verification:** the ingest re-reads every forum and GitHub lead from the original publisher's official API. On success it stores the source's own title, date and text, marked "Verified (source API)". Posts that have been removed are rejected. No manual verification is needed for these.

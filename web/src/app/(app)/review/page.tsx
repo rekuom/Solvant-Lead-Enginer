@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireMember, canEdit } from "@/lib/session";
 import { Badge, PageHeader, fmtDate } from "@/components/ui";
 import { BUYER_STATUS, buyerName, platformName, type Gate } from "@/lib/buyers";
-import { setBuyerStatus } from "../actions";
+import { ReviewStatusForm } from "@/components/review-status-form";
 
 export const metadata = { title: "Review" };
 
@@ -42,17 +42,7 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
                   <span className="muted text-xs">{fmtDate(o.published_at || o.discovered_at)}</span>
                 </div>
                 {g.why ? <p className="muted text-xs">{g.why}</p> : null}
-                {canEdit(role) ? (
-                  <form action={setBuyerStatus} className="flex flex-wrap items-center gap-2 text-xs">
-                    <input type="hidden" name="id" value={o.id} />
-                    <select name="status" className="input w-auto py-1 text-xs" defaultValue={o.buyer_status === "rejected" ? "review" : o.buyer_status}>
-                      {["genuine_buyer", "potential_buyer", "agency_partnership", "recruitment", "promotion", "irrelevant", "review"].map((s) => (
-                        <option key={s} value={s}>{BUYER_STATUS[s].label}</option>
-                      ))}
-                    </select>
-                    <button className="btn py-1 text-xs">Save</button>
-                  </form>
-                ) : null}
+                {canEdit(role) ? <ReviewStatusForm id={o.id} current={o.buyer_status} hasEvidence={!!(g.who && g.what && g.why && g.evidence && g.contact)} /> : null}
               </li>
             );
           })}

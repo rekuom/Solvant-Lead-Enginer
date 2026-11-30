@@ -4,6 +4,8 @@
   python -m signal_engine.discovery.platform.commercial report [--limit 8]                     # best live opportunities
   python -m signal_engine.discovery.platform.commercial device-link [--label "Owner laptop"]   # one-time website setup link
   python -m signal_engine.discovery.platform.commercial audit out/agent/audit-YYYYMMDD.json    # apply buyer-qualification audit
+  python -m signal_engine.discovery.platform.commercial review-queue [--out FILE]              # records waiting for qualification
+  python -m signal_engine.discovery.platform.commercial forum-recheck [--limit 40]             # re-read forum leads at the source
 
 Drafts are stored privately in the database (proposals, origin 'claude_draft', status 'draft'); a human reviews, edits and
 submits them on the platform. Nothing here contacts anyone. The draft file lives in the git-ignored out/ folder.
@@ -72,6 +74,33 @@ def format_report(rows: list[dict], funnel: Optional[dict] = None, changes: Opti
     return "\n".join(L)
 
 
+def forum_recheck(limit: int = 40, rpc_fn=None, fetch=None) -> dict:
+    """Re-read qualified forum leads from the forum's own topic API: open, closed (no longer accepting replies) or removed."""
+    import urllib.error
+    from . import forum_reader
+    rpc_fn = rpc_fn or rpc
+    fetch = fetch or forum_reader.fetch_topic
+    due = rpc_fn("source_checks_due", {"p_token": TOKEN(), "p_limit": limit}) or []
+    checks = []
+    for d in due:
+        url = d.get("url", "")
+        if not any(h in url for h in forum_reader.FORUM_HOSTS):
+            continue
+        try:
+            t = fetch(url)
+            status = "removed" if not t else ("closed" if t.get("closed") else "open")
+            checks.append({"url": url, "status": status, "detail": "topic closed by the forum" if status == "closed" else ""})
+        except urllib.error.HTTPError as exc:
+            checks.append({"url": url, "status": "removed" if exc.code in (404, 410) else "unreachable", "detail": f"HTTP {exc.code}"})
+        except Exception as exc:
+            checks.append({"url": url, "status": "unreachable", "detail": type(exc).__name__})
+    res = rpc_fn("record_source_checks", {"p_token": TOKEN(), "p_checks": checks}) if checks else {}
+    by: dict = {}
+    for c in checks:
+        by[c["status"]] = by.get(c["status"], 0) + 1
+    return {"checked": len(checks), "by_status": by, "database": res}
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
@@ -87,6 +116,18 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for k in res:
                     res[k] += int(r.get(k, 0))
             print(json.dumps({"audits": len(audits), "database": res}))
+            return 0
+        if argv[:1] == ["review-queue"]:
+            rows = rpc("review_queue", {"p_token": TOKEN(), "p_limit": 100}) or []
+            if "--out" in argv:
+                out = argv[argv.index("--out") + 1]
+                os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+                Path(out).write_text(json.dumps(rows, ensure_ascii=False, indent=1))
+            print(json.dumps({"waiting_for_qualification": len(rows)}))
+            return 0
+        if argv[:1] == ["forum-recheck"]:
+            limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else 40
+            print(json.dumps(forum_recheck(limit)))
             return 0
         if argv[:1] == ["device-link"]:
             label = argv[argv.index("--label") + 1] if "--label" in argv else "Owner device"

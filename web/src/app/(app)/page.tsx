@@ -2,20 +2,20 @@ import Link from "next/link";
 import { requireMember } from "@/lib/session";
 import { Badge, PageHeader, StatCard, fmtDate } from "@/components/ui";
 import { RunDiscovery } from "@/components/run-discovery";
-import { BUYER_STATUS, CONTACTED_STAGES, buyerName, platformName, type Gate } from "@/lib/buyers";
+import { BUYER_STATUS, CONTACTED_STAGES, buyerName, contactRoute, platformName, routeVerified, type Gate } from "@/lib/buyers";
 
 export const metadata = { title: "Dashboard" };
 
 type Counts = Record<string, number>;
 type Row = { id: string; title: string | null; organisation: string | null; budget_text: string | null; url: string; published_at: string | null;
-  discovered_at: string; buyer_status: string; buyer_gate: Gate; stage: string };
+  discovered_at: string; buyer_status: string; buyer_gate: Gate; stage: string; verification: string; source_state: string | null; meta: Record<string, any> | null };
 
 export default async function Dashboard() {
   const { supabase } = await requireMember();
   const [{ data: counts }, { data: rows }] = await Promise.all([
     supabase.rpc("buyer_dashboard"),
     // qualified buyers only: genuine first, then potential; the commercial score only orders leads that passed the gate
-    supabase.from("opportunities").select("id,title,organisation,budget_text,url,published_at,discovered_at,buyer_status,buyer_gate,stage")
+    supabase.from("opportunities").select("id,title,organisation,budget_text,url,published_at,discovered_at,buyer_status,buyer_gate,stage,verification,source_state,meta")
       .in("buyer_status", ["genuine_buyer", "potential_buyer"]).is("duplicate_of", null).not("stage", "in", "(lost,archived)")
       .or("source_state.is.null,source_state.not.in.(closed,removed)")
       .order("buyer_status").order("rank_score", { ascending: false }).limit(100),
@@ -31,7 +31,8 @@ export default async function Dashboard() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Total qualified buyers" value={n("qualified")} href="/" />
         <StatCard label="New buyers today" value={n("new_today")} href="/" />
-        <StatCard label="Ready to contact" value={n("ready_to_contact")} href="/" tone="green" />
+        <StatCard label="Ready to contact" value={n("ready_to_contact")} href="/" tone="green"
+          hint={`${n("ready_direct")} direct · ${n("ready_marketplace")} need a marketplace account${n("unverified_route") ? ` · ${n("unverified_route")} route not verified` : ""}`} />
         <StatCard label="Already contacted" value={n("contacted")} href="/" />
       </div>
 
@@ -45,7 +46,12 @@ export default async function Dashboard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Link href={`/opportunities/${o.id}`} className="min-w-0 flex-1 truncate text-base font-semibold hover:underline">{buyerName(g, o.organisation)}</Link>
                   {st ? <Badge tone={st.tone} title={st.help}>{st.label}</Badge> : null}
-                  {CONTACTED_STAGES.has(o.stage) ? <Badge tone="green">Contacted</Badge> : null}
+                  {CONTACTED_STAGES.has(o.stage) ? <Badge tone="green">Contacted</Badge> : (() => {
+                    const r = contactRoute(o.url), ok = routeVerified(o);
+                    if (!ok || r === "unknown") return <Badge tone="gray" title="The contact route has not been confirmed at the source recently">Route not verified</Badge>;
+                    return r === "direct" ? <Badge tone="green" title="Reply publicly on the forum: no marketplace account needed">Contact directly</Badge>
+                      : <Badge tone="amber" title="Proposals happen on the platform">Needs {platformName(o.url)} account</Badge>;
+                  })()}
                 </div>
                 <p className="mt-1 text-sm"><b>Needs:</b> {g.what || o.title}</p>
                 {g.why ? <p className="muted mt-0.5 text-sm"><b>Why a customer:</b> {g.why}</p> : null}
