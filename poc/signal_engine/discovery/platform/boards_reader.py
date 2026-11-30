@@ -270,6 +270,8 @@ def airtable_jobs(days: int, get: Callable[[str], str] = _get, now: Optional[dat
 
 # ------------------------------------------------------------------ verification (re-read one listing)
 BOARD_HOSTS = {"www.freelancermap.de", "www.codeur.com", "www.peopleperhour.com", "community.airtable.com"}
+# Freelancer.com listings are verified at ingest by agent_ingest (official API) and re-checked here by host, also via the API.
+FREELANCER_API = "https://www.freelancer.com/api/projects/0.1/projects/"
 # Levels, strongest first. Only "verified_open" means the source itself states the opportunity is open now.
 STATUSES = ("verified_open", "verified_posted", "reachable_unconfirmed", "closed", "removed", "unreachable")
 _FR_MONTHS = {m: i + 1 for i, m in enumerate(["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
@@ -371,6 +373,35 @@ def _parse_airtable(page: str, text: str) -> dict:
     return {"posted_at": _iso(m.group(1)) if m else None}
 
 
+def _freelancer_api_url(url: str) -> str:
+    """Freelancer.com listings are re-read through the OFFICIAL public API (project lookup by its SEO path), not the web page."""
+    m = re.match(r"https://www\.freelancer\.com/projects/([^?#]+?)/?(?:[?#].*)?$", url)
+    if not m:
+        raise FetchError("HTTP 404")
+    return FREELANCER_API + "?" + urllib.parse.urlencode([("seo_urls[]", m.group(1)), ("full_description", "true"), ("job_details", "true")])
+
+
+def _freelancer_page(raw: str) -> dict:
+    try:
+        projects = ((json.loads(raw) or {}).get("result") or {}).get("projects") or []
+    except ValueError:
+        raise FetchError("unreadable API response") from None
+    if not projects:
+        raise FetchError("HTTP 404")
+    p = projects[0]
+    ts = p.get("time_submitted") or p.get("submitdate")
+    posted = datetime.fromtimestamp(int(ts), tz=timezone.utc).date().isoformat() if ts else None
+    b, cur = p.get("budget") or {}, (p.get("currency") or {}).get("code") or ""
+    budget = None
+    if b.get("minimum") or b.get("maximum"):
+        rng = "–".join(f"{float(v):g}" for v in (b.get("minimum"), b.get("maximum")) if v)
+        budget = f"{cur} {rng}" + ("/hour" if p.get("type") == "hourly" else " (fixed price)")
+    status = (p.get("status") or "").lower()
+    return {"title": p.get("title"), "posted_at": posted, "open": status in ("active", "open"),
+            "state_text": f"API status: {status or 'unknown'}", "budget": budget, "bids": (p.get("bid_stats") or {}).get("bid_count"),
+            "requirements": (p.get("description") or "")[:700] or None}
+
+
 def check_listing(url: str, expected_title: Optional[str] = None, get: Callable[[str], str] = _get,
                   now: Optional[datetime] = None) -> dict:
     """Re-read one listing and report what the SOURCE itself confirms: reachable, title, posting date, open status, budget, bids,
@@ -380,8 +411,11 @@ def check_listing(url: str, expected_title: Optional[str] = None, get: Callable[
     out = {"url": url, "checked_at": now.isoformat(timespec="seconds"), "reachable": False, "title": None, "title_match": False,
            "posted_at": None, "date_confirmed": False, "open_confirmed": False, "valid_through": None, "budget": None, "bids": None,
            "requirements": None, "status": "unreachable", "checks": []}
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
     try:
-        page = get(url)
+        page = get(_freelancer_api_url(url)) if host == "www.freelancer.com" else get(url)
+        if host == "www.freelancer.com":
+            page = _freelancer_page(page)
     except FetchError as exc:
         if str(exc) in ("HTTP 404", "HTTP 410"):
             out.update(status="removed", checks=["listing no longer exists (HTTP 404/410)"])
@@ -392,12 +426,16 @@ def check_listing(url: str, expected_title: Optional[str] = None, get: Callable[
         out["checks"].append(f"not reachable ({type(exc).__name__})")
         return out
     out["reachable"] = True
-    text = _plain(page)
-    t = re.search(r'<meta property="og:title" content="([^"]+)"', page) or re.search(r"<title[^>]*>([^<]+)</title>", page)
-    title = html.unescape(t.group(1)).strip() if t else None
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    parsed = {"www.codeur.com": _parse_codeur, "www.peopleperhour.com": _parse_pph, "www.freelancermap.de": _parse_freelancermap,
-              "community.airtable.com": _parse_airtable}.get(host, lambda p, x: {})(page, text)
+    if isinstance(page, dict):   # Freelancer.com: the official API's own record, not an HTML page
+        parsed, text, title = dict(page), "", page.get("title")
+    else:
+        text = _plain(page)
+        parsed, title = None, None
+    t = None if parsed is not None else re.search(r'<meta property="og:title" content="([^"]+)"', page) or re.search(r"<title[^>]*>([^<]+)</title>", page)
+    title = html.unescape(t.group(1)).strip() if t else title
+    if parsed is None:
+        parsed = {"www.codeur.com": _parse_codeur, "www.peopleperhour.com": _parse_pph, "www.freelancermap.de": _parse_freelancermap,
+                  "community.airtable.com": _parse_airtable}.get(host, lambda p, x: {})(page, text)
     title = parsed.pop("title", None) or title
     if title:
         title = re.sub(r"\s*(-|\|)\s*PeoplePerHour.*$|\s+auf www\.freelancermap\.de$", "", title).strip()

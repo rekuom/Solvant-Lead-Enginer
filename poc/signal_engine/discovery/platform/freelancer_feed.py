@@ -1,8 +1,13 @@
 """Freelancer.com projects through the OFFICIAL Freelancer API (developers.freelancer.com), for the daily discovery task.
 
-Permitted use: search active projects with a registered app's OAuth token; proposals stay in-platform (a human bids on
-Freelancer.com; off-platform contact is never assumed). The token is injected by the session's network proxy as the
-`Freelancer-OAuth-V1` header for www.freelancer.com — this code never sees it. Without it the feed reports "not configured".
+Permitted use: read-only search of active projects through the official API's public project endpoints (no account needed;
+an app OAuth token, if the owner ever adds one as the `Freelancer-OAuth-V1` network secret, is injected by the proxy and adds
+owner-country details). Proposals stay in-platform: a human bids on Freelancer.com; off-platform contact is never assumed.
+The robots rules and the site's no-scraping terms are respected: no web pages are read, only the API.
+
+Without a token the API does not return the owner's country, so every project is kept for qualification. A prefilter keeps
+only projects whose title or skills are in Solvant's scope, that are not salaried/content/admin work, have fewer than
+MAX_BIDS bids and a budget ceiling of at least about USD 300 (hourly rates count as a 20-hour job).
 
   python -m signal_engine.discovery.platform.freelancer_feed --days 7 [--out out/agent/freelancer-YYYYMMDD.json]
 
@@ -13,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -28,6 +34,44 @@ TARGET_COUNTRIES = {"united kingdom", "ireland", "united arab emirates", "german
                     "portugal", "italy", "switzerland", "austria", "denmark", "sweden", "norway", "finland", "poland", "czech republic",
                     "luxembourg", "greece", "romania", "estonia", "latvia", "lithuania", "malta", "cyprus"}
 UA = {"User-Agent": "SolvantDiscovery/1.0", "Accept": "application/json"}
+
+
+MAX_BIDS = 80
+MIN_USD = 300
+# rough conversion only to drop clearly tiny budgets; the buyer's own amount and currency are what is stored and shown
+_FX = {"USD": 1, "EUR": 1.08, "GBP": 1.27, "AUD": .65, "CAD": .73, "NZD": .6, "SGD": .74, "HKD": .13, "CHF": 1.1, "AED": .27,
+       "INR": .012, "SEK": .095, "NOK": .093, "DKK": .145, "PLN": .25, "ZAR": .055}
+_SCOPE = re.compile(r"\b(n8n|make\.com|zapier|power automate|automat\w*|integrat\w*|apis?|chat ?bots?|ai agents?|agents?|"
+                    r"workflows?|crm|hubspot|salesforce|airtable|xero|quickbooks|shopify|llm|gpt|openai|claude|rag|"
+                    r"scrap\w*|data extraction|dashboards?|saas|mvp|whatsapp|ocr|webhooks?)\b", re.I)
+_NOT_SCOPE = re.compile(r"\b(full[- ]time|part[- ]time|salary|setter|cold[- ]call\w*|telecaller|video edit\w*|reels?|logo|"
+                        r"blog|articles?|content writ\w*|seo|social media (manager|marketing)|virtual assistant|data entry|"
+                        r"typing|lead generation|sales (rep|agent)|3d|game)\b", re.I)
+
+
+_NOT_SCOPE_SKILL = re.compile(r"^(sales|lead generation|business development|marketing|email marketing|b2b marketing|digital marketing|"
+                              r"social media\w*|copy typing|data entry|telemarketing|business consultant|customer service)", re.I)
+
+
+def usd_ceiling(p: dict) -> Optional[float]:
+    b, cur = p.get("budget") or {}, (p.get("currency") or {}).get("code")
+    hi = b.get("maximum") or b.get("minimum")
+    if not hi or cur not in _FX:
+        return None
+    return float(hi) * _FX[cur] * (20 if p.get("type") == "hourly" else 1)
+
+
+def in_scope(p: dict) -> bool:
+    """Solvant-relevant, not salaried/content/admin work, not hopelessly crowded, not a tiny budget."""
+    title = p.get("title") or ""
+    skills = " ".join(j.get("name", "") for j in (p.get("jobs") or []))
+    first_skill = ((p.get("jobs") or [{}])[0] or {}).get("name", "")
+    if not _SCOPE.search(f"{title} {skills}") or _NOT_SCOPE.search(title) or _NOT_SCOPE_SKILL.search(first_skill):
+        return False
+    if ((p.get("bid_stats") or {}).get("bid_count") or 0) >= MAX_BIDS:
+        return False
+    usd = usd_ceiling(p)
+    return usd is None or usd >= MIN_USD
 
 
 class NotConfigured(RuntimeError):
@@ -88,6 +132,7 @@ def to_candidate(p: dict, query: str) -> Optional[dict]:
         "kind": "marketplace", "source_api": "freelancer", "source_id": str(p["id"]), "budget": btxt,
         "business": {"type": "unknown", "country": country},
         "facts": {"skills": jobs, "bid_count": bids, "upgrades": [k for k, v in (p.get("upgrades") or {}).items() if v][:5]},
+        "board_listing": True,
     }
 
 
@@ -112,6 +157,9 @@ def collect(days: int = 7, queries: Iterable[str] = QUERIES, per_query: int = 50
             stats["errors"] += 1
             continue
         for p in projects:
+            if not in_scope(p):
+                stats["out_of_scope"] = stats.get("out_of_scope", 0) + 1
+                continue
             c = to_candidate(p, q)
             if c and not all_countries and not in_target_market(c):
                 stats["outside_target"] = stats.get("outside_target", 0) + 1

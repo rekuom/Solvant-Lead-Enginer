@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from signal_engine.discovery.platform import boards_reader, quick_run
+from signal_engine.discovery.platform import boards_reader, freelancer_feed, quick_run
 
 
 def cand(url, title="Automatiser les devis d'une PME"):
@@ -26,6 +26,7 @@ class QuickRun(unittest.TestCase):
                 return []
             return {}
         with mock.patch.object(boards_reader, "freelancermap", return_value=[]), \
+             mock.patch.object(freelancer_feed, "collect", return_value=([], {})), \
              mock.patch.object(boards_reader, "codeur", return_value=[cand("https://www.codeur.com/projects/1-a"), cand("https://www.codeur.com/projects/1-a")]), \
              mock.patch.object(boards_reader, "peopleperhour", return_value=[cand("https://www.codeur.com/projects/2-b")]), \
              mock.patch.object(boards_reader, "airtable_jobs", side_effect=RuntimeError("down")):
@@ -38,6 +39,7 @@ class QuickRun(unittest.TestCase):
     def test_nothing_found_makes_no_write(self):
         calls = []
         with mock.patch.object(boards_reader, "freelancermap", return_value=[]), mock.patch.object(boards_reader, "codeur", return_value=[]), \
+             mock.patch.object(freelancer_feed, "collect", return_value=([], {})), \
              mock.patch.object(boards_reader, "peopleperhour", return_value=[]), mock.patch.object(boards_reader, "airtable_jobs", return_value=[]):
             out = quick_run.run(lambda fn, args: calls.append(fn) or [])
         self.assertEqual(out["added"], 0)

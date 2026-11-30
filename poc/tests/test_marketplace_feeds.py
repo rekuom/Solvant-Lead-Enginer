@@ -1,12 +1,14 @@
 """Freelancer.com official-API feed, TheirStack employment feed, and the ingest gate's handling of them (no network)."""
 from __future__ import annotations
 
+import json
 import unittest
 from datetime import datetime, timezone
 from unittest import mock
 
 from signal_engine.discovery import registry
 from signal_engine.discovery.platform import agent_ingest as ai
+from signal_engine.discovery.platform import boards_reader as b
 from signal_engine.discovery.platform import freelancer_feed as ff
 from signal_engine.discovery.platform import theirstack_feed as ts
 
@@ -151,6 +153,37 @@ class GateHandlesApiSources(unittest.TestCase):
         rec = ai.to_record(ff.to_candidate(fl_project(), "q"))
         out = ai.verify_source(rec, fetch_freelancer=lambda pid: {"id": pid, "status": "closed"})
         self.assertEqual((out.state, out.meta["source_closed"]), ("closed", True))
+
+
+    def test_freelancer_scope_prefilter(self):
+        base = fl_project()
+        ok = dict(base, title="Xero and HubSpot integration", jobs=[{"name": "API Integration"}], bid_stats={"bid_count": 12},
+                  budget={"minimum": 500, "maximum": 1500}, currency={"code": "GBP"}, type="fixed")
+        self.assertTrue(ff.in_scope(ok))
+        self.assertFalse(ff.in_scope(dict(ok, title="Part-time automation specialist")))           # salaried
+        self.assertFalse(ff.in_scope(dict(ok, jobs=[{"name": "Lead Generation"}, {"name": "CRM"}])))  # sales work
+        self.assertFalse(ff.in_scope(dict(ok, bid_stats={"bid_count": 120})))                       # hopelessly crowded
+        self.assertFalse(ff.in_scope(dict(ok, budget={"minimum": 1500, "maximum": 2500}, currency={"code": "INR"})))  # tiny
+        self.assertFalse(ff.in_scope(dict(ok, title="Wedding photo retouching", jobs=[{"name": "Photoshop"}])))
+        self.assertTrue(ff.to_candidate(ok, "q")["board_listing"])
+
+    def test_freelancer_listing_recheck_uses_official_api(self):
+        api = json.dumps({"status": "success", "result": {"projects": [{"id": 7, "title": "HMO SaaS Automation Implementation",
+                          "status": "active", "time_submitted": 1795996800, "budget": {"minimum": 37500, "maximum": 75000},
+                          "currency": {"code": "INR"}, "type": "fixed", "bid_stats": {"bid_count": 26}, "description": "UK HMO operator"}]}})
+        urls = []
+
+        def get(u):
+            urls.append(u)
+            return api
+        c = b.check_listing("https://www.freelancer.com/projects/zapier/HMO-SaaS-Automation", "HMO SaaS Automation Implementation", get=get)
+        self.assertTrue(urls[0].startswith("https://www.freelancer.com/api/projects/0.1/projects/?seo_urls"))
+        self.assertEqual((c["status"], c["bids"], c["budget"]), ("verified_open", 26, "INR 37500–75000 (fixed price)"))
+        closed = api.replace('"active"', '"closed"')
+        self.assertEqual(b.check_listing("https://www.freelancer.com/projects/zapier/HMO-SaaS-Automation", "HMO SaaS Automation Implementation",
+                                         get=lambda u: closed)["status"], "closed")
+        empty = json.dumps({"status": "success", "result": {"projects": []}})
+        self.assertEqual(b.check_listing("https://www.freelancer.com/projects/zapier/gone", "x", get=lambda u: empty)["status"], "removed")
 
 
 class Ranking(unittest.TestCase):

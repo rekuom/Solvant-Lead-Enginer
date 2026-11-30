@@ -4,6 +4,8 @@ Everything below is already built, tested and deployed. Each feed prints "NOT CO
 
 ## 1. Freelancer.com official API (marketplace projects, pipeline B)
 
+**Optional since 2026-11-30.** The feed already works without a token, using the API's public project search. A token adds only the project owner's country.
+
 1. Sign in to Freelancer.com and open the developer portal: developers.freelancer.com, then **My Apps → Create app**.
    - Use a name such as "Solvant Discovery" and a description such as "read-only project search for my own bidding".
    - Choose only the scopes needed to **read projects**. No bidding or messaging scopes are needed.
