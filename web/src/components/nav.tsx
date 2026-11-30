@@ -5,13 +5,8 @@ import { useState } from "react";
 
 const LINKS = [
   { href: "/", label: "Dashboard" },
-  { href: "/opportunities", label: "Opportunities" },
-  { href: "/pipeline", label: "Pipeline" },
-  { href: "/outreach", label: "Outreach" },
-  { href: "/intake", label: "Add leads" },
-  { href: "/follow-ups", label: "Follow-ups" },
-  { href: "/analytics", label: "Analytics" },
-  { href: "/sources", label: "Sources" },
+  { href: "/review", label: "Review" },
+  { href: "/opportunities", label: "All leads" },
   { href: "/settings", label: "Settings" },
 ];
 

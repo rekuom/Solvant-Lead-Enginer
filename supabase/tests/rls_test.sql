@@ -280,6 +280,44 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 select pg_temp.expect_error($q$select solvant.revoke_device(gen_random_uuid())$q$, 'non-admin cannot revoke devices');
 reset role;
 
+-- 4f. buying-intent gate ----------------------------------------------------------------------------------------------------
+select set_config('request.headers', json_build_object('x-signal-token', (select v from t_codes where k = 'ingest'))::text, false);
+set role anon;
+select solvant.ingest_records('', '{"scope":"discovery","mode":"agent"}',
+  '[{"source_key":"make_community","url":"https://community.make.com/t/gate-complete/1","title":"Need Make developer","verification":"agent_reviewed","pipeline":"A_DIRECT_SME","priority":"A","engine":"llm","meta":{"discovered_by":"claude_agent","buyer_status":"genuine_buyer","buyer_gate":{"who":"Small UK shop","what":"Orders from Shopify into Xero","why":"Owner asks to hire a paid Make developer","evidence":"We need a Make.com developer, paid work","where":"https://community.make.com/t/gate-complete/1","contact":"Reply in the public thread"}}},
+    {"source_key":"make_community","url":"https://community.make.com/t/gate-missing/2","title":"Mentions AI","verification":"agent_reviewed","pipeline":"A_DIRECT_SME","priority":"A","engine":"llm","meta":{"discovered_by":"claude_agent","buyer_status":"genuine_buyer"}},
+    {"source_key":"make_community","url":"https://community.make.com/t/hiring-employee/3","title":"Hiring a developer (full-time)","verification":"agent_reviewed","pipeline":"F_RECRUITMENT_SIGNAL","priority":"C","engine":"llm","meta":{"discovered_by":"claude_agent","buyer_status":"recruitment"}}]');
+reset role;
+select pg_temp.check((select buyer_status from solvant.opportunities where url = 'https://community.make.com/t/gate-complete/1') = 'genuine_buyer', 'gate: complete buyer record enters as genuine buyer');
+select pg_temp.check((select buyer_status from solvant.opportunities where url = 'https://community.make.com/t/gate-missing/2') = 'review', 'gate: buyer claim without answers goes to review (score cannot override)');
+select pg_temp.check((select buyer_status from solvant.opportunities where url = 'https://community.make.com/t/hiring-employee/3') = 'recruitment', 'gate: recruitment kept out of buyers');
+insert into t_codes select 'gm', id::text from solvant.opportunities where url = 'https://community.make.com/t/gate-missing/2';
+insert into t_codes select 'gc', id::text from solvant.opportunities where url = 'https://community.make.com/t/gate-complete/1';
+set role anon;
+select pg_temp.check((solvant.record_buyer_audit('', jsonb_build_array(
+    jsonb_build_object('id', (select v from t_codes where k = 'gm'), 'status', 'genuine_buyer', 'gate', '{}'::jsonb))) ->> 'sent_to_review')::int = 1,
+  'audit: buyer status without gate answers is refused (review)');
+reset role;
+select set_config('request.headers', '', false);
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.check((solvant.buyer_dashboard() ->> 'qualified')::int >= 1 and (solvant.buyer_dashboard() ->> 'review')::int >= 1, 'dashboard numbers: qualified and review counted separately');
+select solvant.reject_lead((select id from solvant.opportunities where url = 'https://community.make.com/t/gate-complete/1'), 'not a fit');
+select pg_temp.check((select buyer_status from solvant.opportunities where url = 'https://community.make.com/t/gate-complete/1') = 'rejected', 'owner can reject a lead');
+reset role;
+select set_config('request.headers', json_build_object('x-signal-token', (select v from t_codes where k = 'ingest'))::text, false);
+set role anon;
+select solvant.record_buyer_audit('', jsonb_build_array(jsonb_build_object('id', (select v from t_codes where k = 'gc'),
+  'status', 'genuine_buyer', 'gate', '{"who":"Small UK shop","what":"Orders into Xero","why":"Owner asks to hire a paid Make developer","evidence":"We need a Make.com developer","contact":"Reply in thread"}'::jsonb)));
+reset role;
+select set_config('request.headers', '', false);
+select pg_temp.check((select buyer_status from solvant.opportunities where url = 'https://community.make.com/t/gate-complete/1') = 'rejected', 'an owner rejection is never overwritten by a later audit');
+select set_config('request.jwt.claims', '', false);   -- a real anonymous request carries no user claims
+set role anon;
+select pg_temp.expect_error($q$select solvant.record_buyer_audit('', '[]')$q$, 'audit needs a valid token');
+select pg_temp.expect_error($q$select solvant.buyer_dashboard()$q$, 'anon cannot read dashboard numbers');
+reset role;
+delete from solvant.opportunities where url like 'https://community.make.com/t/gate-%' or url = 'https://community.make.com/t/hiring-employee/3';
+
 -- 5. viewer / editor permissions ------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 select pg_temp.check((select count(*) from solvant.opportunities) = 5, 'viewer reads opportunities');

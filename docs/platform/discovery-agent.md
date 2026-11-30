@@ -65,7 +65,22 @@ Set this once for the commands below: `export SUPABASE_URL=https://dfnaevcsergsp
    - forum or GitHub thread: read it;
    - social, marketplace, project-board or business-community page: use only the result text (do not fetch it);
    - discard anything matching the exclusions.
-7. Qualify each candidate. Add `"kind"` to every candidate, and keep the kinds separate:
+7. **Buying-intent gate (mandatory).** A candidate reaches the owner's dashboard only as `"buyer_status": "genuine_buyer"` or `"potential_buyer"`, together with a complete `"gate"`:
+   - `who`: who is asking (business type and name if stated);
+   - `what`: what they need, in plain English;
+   - `why`: one evidence-based sentence on why they may pay an outside provider;
+   - `evidence`: the exact words from the post;
+   - `contact`: the permitted route, e.g. "Reply in the public thread on the Make forum" or "Proposal on Codeur (account needed)";
+   - `approach`: a short, personalised suggestion;
+   - optionally `business: {name, website, country}`, only when stated.
+
+   Statuses:
+   - **genuine_buyer**: explicitly asks an outside company, freelancer, consultant or developer to deliver work Solvant provides (AI, automation, integrations, chatbots, custom software, workflows).
+   - **potential_buyer**: a relevant problem or a request for recommendations, without clear purchasing intent.
+   - Recruitment (`kind: "employment"`), agencies seeking subcontractors (`kind: "partner"`), self-promotion, out-of-scope services and unverifiable search results are never buyers. Mentioning AI, automation or developers is not evidence.
+   - Without a complete gate, the record waits in Review. The database enforces this again, and the score never overrides it.
+   - Existing leads are re-qualified with `python -m signal_engine.discovery.platform.commercial audit out/agent/audit-YYYYMMDD.json`, written as `[{"id", "status", "gate"}]`.
+8. Qualify each candidate. Add `"kind"` to every candidate, and keep the kinds separate:
    - `customer`: a business wants work done for itself (outside a marketplace);
    - `marketplace`: a project posted on a freelance marketplace or project board (in-platform proposal only);
    - `partner`: an agency or platform wants a delivery partner;

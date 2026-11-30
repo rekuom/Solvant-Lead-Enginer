@@ -204,3 +204,25 @@ export async function markNotificationsRead() {
   await supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
   revalidatePath("/", "layout");
 }
+
+/** Owner decisions on buyer qualification (never deletes anything). */
+export async function rejectLead(form: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reject_lead", { p_id: id(form), p_reason: str(form, "reason", 300) || null });
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+}
+
+export async function markContacted(form: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase.from("opportunities").update({ stage: "contacted" }).eq("id", id(form));
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+}
+
+export async function setBuyerStatus(form: FormData) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_buyer_status", { p_id: id(form), p_status: str(form, "status", 40) });
+  if (error) throw new Error(error.message);
+  revalidatePath("/", "layout");
+}

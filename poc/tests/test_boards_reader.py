@@ -290,3 +290,25 @@ class Commercial(unittest.TestCase):
         out = b.recheck(5, get=lambda u: ListingCheck.CD, rpc_fn=fake, delay=0)
         self.assertEqual(out["by_status"], {"verified_open": 1})
         self.assertNotIn("requirements", sent["p_checks"][0])
+
+
+class BuyerGate(unittest.TestCase):
+    GATE = {"who": "Small French renovation firm", "what": "Automate quotes and invoices", "why": "They posted a paid project asking for a freelancer",
+            "evidence": "Petite entreprise de rénovation : automatiser les devis.", "contact": "Proposal on Codeur (account needed)"}
+
+    def test_complete_gate_admits_a_buyer(self):
+        c = dict(Gate().cand(), buyer_status="genuine_buyer", gate=self.GATE)
+        it = ai.process([c], now=NOW)[0][0]
+        self.assertEqual(it["meta"]["buyer_status"], "genuine_buyer")
+        self.assertEqual(it["meta"]["buyer_gate"]["where"], c["url"])
+
+    def test_missing_answers_go_to_review_whatever_the_score(self):
+        c = dict(Gate().cand(), buyer_status="genuine_buyer", gate={"who": "x"})
+        c["qualification"] = {"intent": "explicit_hire_request", "relevance": "relevant", "score": 99}
+        self.assertEqual(ai.process([c], now=NOW)[0][0]["meta"]["buyer_status"], "review")
+        self.assertEqual(ai.process([Gate().cand()], now=NOW)[0][0]["meta"]["buyer_status"], "review")   # quick run / no gate
+
+    def test_employment_partner_and_sellers_are_labelled(self):
+        self.assertEqual(ai.process([dict(Gate().cand(), kind="employment")], now=NOW)[0][0]["meta"]["buyer_status"], "recruitment")
+        p = dict(Gate().cand(), kind="partner", qualification={"intent": "partner_search", "relevance": "relevant", "score": 70})
+        self.assertEqual(ai.process([p], now=NOW)[0][0]["meta"]["buyer_status"], "agency_partnership")
