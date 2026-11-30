@@ -338,9 +338,11 @@ def _parse_pph(page: str, text: str) -> dict:
     jp, r = _jobposting(page), {}
     r["posted_at"], r["valid_through"] = _iso(jp.get("datePosted")), _iso(jp.get("validThrough"))
     r["title"] = html.unescape(jp.get("title") or "") or None
-    m = re.search(r"#\d{5,}\s+(Archived|Closed|Awarded|Cancelled|Expired|OPPORTUNITY Open for Proposals)", text)
+    m = re.search(r"#\d{5,}\s+(Archived|Closed|Awarded|Cancelled|Expired|OPPORTUNITY Paused|OPPORTUNITY Open for Proposals)", text)
     if m:
         r["open"], r["state_text"] = m.group(1).endswith("Open for Proposals"), m.group(1).replace("OPPORTUNITY ", "")
+    elif re.search(r"OPPORTUNITY\s+Paused", text):
+        r["open"], r["state_text"] = False, "Paused"
     elif re.search(r"Open for Proposals", text):
         r["open"], r["state_text"] = True, "Open for Proposals"
     m = re.search(r"(Fixed Price|Hourly Rate|Per Hour)\s*([£$€])\s*([\d,.]+[kK]?)", text)

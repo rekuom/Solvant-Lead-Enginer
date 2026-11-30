@@ -190,6 +190,9 @@ class ListingCheck(unittest.TestCase):
         arch = self.PPH.replace("OPPORTUNITY Open for Proposals", "Remote #4531536 Archived").replace("Fixed Price £ 300", "Per Hour £ 20 /hr")
         c = b.check_listing("https://www.peopleperhour.com/x-1", "Zapier workflows for clinic", get=lambda u: arch, now=NOW)
         self.assertEqual((c["status"], c["budget"]), ("closed", "£20/hour"))
+        paused = self.PPH.replace("OPPORTUNITY Open for Proposals", "OPPORTUNITY Paused")
+        self.assertEqual(b.check_listing("https://www.peopleperhour.com/x-1", "Zapier workflows for clinic",
+                                         get=lambda u: paused, now=NOW)["status"], "closed")
 
     def test_closed_expired_removed_unreachable(self):
         self.assertEqual(b.check_listing("https://www.codeur.com/projects/1-x", "Automatiser la facturation",
