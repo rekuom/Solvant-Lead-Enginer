@@ -33,3 +33,20 @@ export function platformName(url: string): string {
 export function buyerName(g: Gate, organisation?: string | null): string {
   return g.business?.name || organisation || g.who || "Buyer not named";
 }
+
+/** Mirrors solvant.contact_route(): direct = public reply on a community forum; marketplace = proposal needs an account there. */
+export function contactRoute(url: string): "direct" | "marketplace" | "unknown" {
+  if (/^https:\/\/(community\.make\.com|community\.n8n\.io|community\.airtable\.com|forum\.bubble\.io|community\.weweb\.io|community\.activepieces\.com|community\.latenode\.com|github\.com)\//i.test(url)) return "direct";
+  if (/^https:\/\/(www\.)?(codeur\.com|peopleperhour\.com|freelancermap\.de|upwork\.com|freelancer\.[a-z.]+|malt\.[a-z.]+|workana\.com|twago\.[a-z.]+|guru\.com)\//i.test(url)) return "marketplace";
+  return "unknown";
+}
+
+/** Mirrors solvant.contact_verified(): still open and confirmed at the source within 10 days. */
+export function routeVerified(o: { verification?: string | null; source_state?: string | null; meta?: Record<string, any> | null }): boolean {
+  if (["closed", "removed"].includes(o.source_state ?? "")) return false;
+  const fresh = (iso?: string) => !!iso && Date.now() - new Date(iso).getTime() <= 10 * 864e5;
+  const bc = o.meta?.board_check, sc = o.meta?.source_check;
+  if (bc) return ["verified_open", "verified_posted"].includes(bc.status) && fresh(bc.checked_at);
+  if (sc) return sc.status === "open" && fresh(sc.checked_at);
+  return ["api_verified", "reviewer_verified"].includes(o.verification ?? "");
+}

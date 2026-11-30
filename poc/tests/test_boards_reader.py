@@ -312,3 +312,27 @@ class BuyerGate(unittest.TestCase):
         self.assertEqual(ai.process([dict(Gate().cand(), kind="employment")], now=NOW)[0][0]["meta"]["buyer_status"], "recruitment")
         p = dict(Gate().cand(), kind="partner", qualification={"intent": "partner_search", "relevance": "relevant", "score": 70})
         self.assertEqual(ai.process([p], now=NOW)[0][0]["meta"]["buyer_status"], "agency_partnership")
+
+
+class ForumRecheck(unittest.TestCase):
+    def test_open_closed_removed(self):
+        import urllib.error
+        from signal_engine.discovery.platform import commercial as cm
+        sent = {}
+
+        def rpc(fn, args):
+            if fn == "source_checks_due":
+                return [{"url": "https://community.make.com/t/a/1"}, {"url": "https://community.n8n.io/t/b/2"},
+                        {"url": "https://community.make.com/t/c/3"}, {"url": "https://example.com/not-a-forum"}]
+            sent.update(args)
+            return {"recorded": 3}
+
+        def fetch(url):
+            if url.endswith("/1"):
+                return {"title": "A", "closed": False}
+            if url.endswith("/2"):
+                return {"title": "B", "closed": True}
+            raise urllib.error.HTTPError(url, 404, "gone", {}, None)
+        out = cm.forum_recheck(10, rpc_fn=rpc, fetch=fetch)
+        self.assertEqual(out["by_status"], {"open": 1, "closed": 1, "removed": 1})
+        self.assertEqual(len(sent["p_checks"]), 3)

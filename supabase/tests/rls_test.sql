@@ -318,6 +318,38 @@ select pg_temp.expect_error($q$select solvant.buyer_dashboard()$q$, 'anon cannot
 reset role;
 delete from solvant.opportunities where url like 'https://community.make.com/t/gate-%' or url = 'https://community.make.com/t/hiring-employee/3';
 
+-- 4g. buyer quality: verified contact routes, evidence-or-reason promotion, review queue ---------------------------------
+select set_config('request.headers', json_build_object('x-signal-token', (select v from t_codes where k = 'ingest'))::text, false);
+set role anon;
+select solvant.ingest_records('', '{"scope":"discovery","mode":"agent"}',
+  '[{"source_key":"make_community","url":"https://community.make.com/t/q-direct/11","title":"Need Make dev","verification":"api_verified","pipeline":"A_DIRECT_SME","priority":"A","engine":"llm","meta":{"discovered_by":"claude_agent","buyer_status":"genuine_buyer","buyer_gate":{"who":"UK shop","what":"Orders to Xero","why":"Owner hires a paid Make developer","evidence":"We need a Make developer, paid work","contact":"Reply in thread"}}},
+    {"source_key":"eu_freelance_boards","url":"https://www.codeur.com/projects/q-market-12","title":"Automatiser devis","verification":"agent_reviewed","pipeline":"B_FREELANCE_PROJECT","priority":"B","engine":"llm","meta":{"discovered_by":"claude_agent","board_listing":true,"buyer_status":"genuine_buyer","buyer_gate":{"who":"PME","what":"Automatiser les devis","why":"Projet payant publié sur Codeur","evidence":"automatiser les devis","contact":"Proposal on Codeur"}}},
+    {"source_key":"eu_freelance_boards","url":"https://www.codeur.com/projects/q-unchecked-13","title":"Intégration CRM","verification":"agent_reviewed","pipeline":"B_FREELANCE_PROJECT","priority":"B","engine":"llm","meta":{"discovered_by":"claude_agent","board_listing":true,"buyer_status":"genuine_buyer","buyer_gate":{"who":"PME","what":"Intégration CRM","why":"Projet payant publié sur Codeur","evidence":"intégration CRM","contact":"Proposal on Codeur"}}},
+    {"source_key":"make_community","url":"https://community.make.com/t/q-review/14","title":"Mentions automation","verification":"api_verified","pipeline":"A_DIRECT_SME","priority":"B","engine":"llm","meta":{"discovered_by":"claude_agent"}}]');
+select solvant.record_board_checks('', '[{"url":"https://www.codeur.com/projects/q-market-12","status":"verified_open","checked_at":"2026-11-30T09:00:00+00:00"}]');
+select pg_temp.check(jsonb_array_length(solvant.review_queue('', 50)) >= 1 and position('q-review/14' in solvant.review_queue('', 50)::text) > 0,
+                     'review queue lists records waiting for qualification');
+select pg_temp.check(position('q-direct/11' in solvant.source_checks_due('', 50)::text) > 0, 'forum buyer leads are due a source re-check');
+select pg_temp.check((solvant.record_source_checks('', '[{"url":"https://community.make.com/t/q-direct/11","status":"open"}]') ->> 'recorded')::int = 1,
+                     'forum source re-check recorded');
+reset role;
+update solvant.opportunities set meta = jsonb_set(meta, '{board_check,checked_at}', to_jsonb(now()::text)) where url = 'https://www.codeur.com/projects/q-market-12';
+select set_config('request.headers', '', false);
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.check((solvant.buyer_dashboard() ->> 'ready_direct')::int >= 1 and (solvant.buyer_dashboard() ->> 'ready_marketplace')::int >= 1
+                     and (solvant.buyer_dashboard() ->> 'unverified_route')::int >= 1,
+                     'ready to contact: direct and marketplace counted separately; unverified route not counted');
+select pg_temp.expect_error($q$select solvant.set_buyer_status((select id from solvant.opportunities where url = 'https://community.make.com/t/q-review/14'), 'genuine_buyer')$q$,
+                            'promotion without evidence or reason is refused');
+select solvant.set_buyer_status((select id from solvant.opportunities where url = 'https://community.make.com/t/q-review/14'), 'potential_buyer', 'Spoke to them at an event; they asked for a quote');
+select pg_temp.check((select buyer_status = 'potential_buyer' and buyer_gate -> 'owner_override' ->> 'reason' like 'Spoke to them%'
+                        and jsonb_array_length(buyer_gate -> 'status_history') = 1 from solvant.opportunities where url = 'https://community.make.com/t/q-review/14'),
+                     'deliberate override recorded with reason and history');
+select pg_temp.check((select count(*) from solvant.activities a join solvant.opportunities o on o.id = a.opportunity_id
+                       where o.url = 'https://community.make.com/t/q-review/14' and a.kind = 'classification_change') = 1, 'override appears in the activity log');
+reset role;
+delete from solvant.opportunities where url like 'https://community.make.com/t/q-%' or url like 'https://www.codeur.com/projects/q-%';
+
 -- 5. viewer / editor permissions ------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 select pg_temp.check((select count(*) from solvant.opportunities) = 5, 'viewer reads opportunities');

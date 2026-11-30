@@ -220,9 +220,13 @@ export async function markContacted(form: FormData) {
   revalidatePath("/", "layout");
 }
 
-export async function setBuyerStatus(form: FormData) {
+export async function setBuyerStatus(_: State, form: FormData): Promise<State> {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_buyer_status", { p_id: id(form), p_status: str(form, "status", 40) });
-  if (error) throw new Error(error.message);
+  const { error } = await supabase.rpc("set_buyer_status", { p_id: id(form), p_status: str(form, "status", 40), p_reason: str(form, "reason", 300) || null });
+  if (error) {
+    return { error: error.message.startsWith("evidence_required")
+      ? "No buying-intent evidence on this lead: add a reason to override deliberately." : "Could not save." };
+  }
   revalidatePath("/", "layout");
+  return { error: "", ok: "Saved" };
 }
