@@ -337,6 +337,39 @@ def _platform_label(rec: RawRecord) -> str:
     return PLATFORM_NAMES.get(rec.source_key) or {"freelancermap.de": "freelancermap", "codeur.com": "Codeur", "airtable.com": "the Airtable community"}.get(host, host)
 
 
+GATE_FIELDS = ("who", "what", "why", "evidence", "contact")
+SELLER_INTENTS = {"seller_offer", "job_seeker"}
+
+
+def buyer_gate(c: dict, it: dict, rec: RawRecord) -> tuple[str, dict]:
+    """Mandatory buying-intent gate. A record is a GENUINE/POTENTIAL buyer only when the discovery task answered who is
+    asking, what they need, why it signals paying an outside provider, the exact evidence and how to contact them.
+    Employment, agency and promotion records are labelled as such; anything else waits in review. The database applies
+    the same rule again, and the commercial score never overrides it."""
+    g = c.get("gate") if isinstance(c.get("gate"), dict) else {}
+    gate = {k: clean_text(str(g.get(k) or ""), limit=400) for k in (*GATE_FIELDS, "approach") if g.get(k)}
+    gate["where"] = rec.url
+    if rec.created_at:
+        gate["posted"] = str(rec.created_at)[:10]
+    biz = {k: v for k, v in (g.get("business") or {}).items() if k in ("name", "website", "country") and v} if isinstance(g.get("business"), dict) else {}
+    if biz:
+        gate["business"] = biz
+    q = c.get("qualification") or {}
+    kind = str(c.get("kind") or "")
+    if kind == "employment" or it.get("pipeline") == "F_RECRUITMENT_SIGNAL":
+        return "recruitment", gate
+    if kind == "partner" or it.get("pipeline") == "C_AGENCY_PARTNER":
+        return "agency_partnership", gate
+    if q.get("intent") in SELLER_INTENTS:
+        return "promotion", gate
+    if it.get("pipeline") == "EXCLUDED":
+        return "irrelevant", gate
+    claimed = c.get("buyer_status") if c.get("buyer_status") in ("genuine_buyer", "potential_buyer") else None
+    if claimed and all(len(gate.get(k, "")) > 3 for k in GATE_FIELDS) and rec.verification != "search_snippet_only":
+        return claimed, gate
+    return "review", gate
+
+
 def next_action(it: dict, rec: RawRecord, c: dict) -> dict:
     """One concrete next step per lead. Contact details are never extracted; only the route the source permits is named."""
     where, pipe = _platform_label(rec), it.get("pipeline")
@@ -443,6 +476,8 @@ def process(cands: list[dict], now: Optional[datetime] = None, verify: bool = Fa
                 it["priority"] = "C" if it["priority"] in ("A", "B") else it["priority"]
             elif age > 7 and it["priority"] == "A":
                 it["priority"] = "B"
+        status, gate = buyer_gate(c, it, rec)
+        it["meta"]["buyer_status"], it["meta"]["buyer_gate"] = status, gate
         act = next_action(it, rec, c)
         it["meta"]["action"], it["meta"]["next_action"] = act, act["label"]
         it["org_type"] = biz_type or it.get("org_type")

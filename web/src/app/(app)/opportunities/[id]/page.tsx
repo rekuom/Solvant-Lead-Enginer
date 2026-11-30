@@ -6,6 +6,9 @@ import { PIPELINE_BY_KEY, STAGES, STAGE_LABEL, VERIFICATION, humanize, INTENT_TO
 import { addContactChannel, addFollowUp, addNote, addProposal, completeFollowUp, logActivity, markDuplicate, markProposalSubmitted, setStage } from "../../actions";
 import { CHECK_STATUS, nextStep } from "@/lib/commercial";
 import { ComposeEmail } from "@/components/compose-email";
+import { CopyButton } from "@/components/copy-button";
+import { BUYER_STATUS, CONTACTED_STAGES, buyerName, platformName, type Gate } from "@/lib/buyers";
+import { markContacted, rejectLead } from "../../actions";
 import { DetailsForm, OverrideForm, VerifyForm } from "./forms";
 
 type Dim = { value?: string; evidence?: string[]; confidence?: string };
@@ -40,6 +43,8 @@ export default async function OpportunityDetail({ params }: { params: Promise<{ 
   const permittedChannel = (chans.data ?? []).find((c) => c.kind === "business_email" && ["invited", "published_for_business"].includes(c.permission) && c.value);
   const draft = (props.data ?? []).find((pr) => pr.status === "draft" && pr.body);
   const marketplaceOnly = o.meta?.action?.type === "submit_proposal";
+  const g = (o.buyer_gate ?? {}) as Gate;
+  const bs = BUYER_STATUS[o.buyer_status ?? "review"];
   const current = (cls.data ?? []).find((c) => c.is_current);
   const dims = (current?.dimensions ?? {}) as Record<string, Dim>;
   const editable = canEdit(role);
@@ -54,16 +59,42 @@ export default async function OpportunityDetail({ params }: { params: Promise<{ 
     <div className="space-y-5">
       <div className="text-sm"><Link href="/opportunities" className="muted hover:underline">← Opportunities</Link></div>
       <PageHeader title={o.title || "(untitled)"}
-        subtitle={<span className="flex flex-wrap items-center gap-1.5">
-          <Badge tone={v?.tone} title={v?.help}>{v?.label ?? o.verification}</Badge>
-          <Badge>{p?.letter} · {p?.label}</Badge>
-          {o.priority ? <Badge tone={o.priority === "A" ? "green" : "gray"}>Priority {o.priority}</Badge> : null}
-          <Badge tone="blue">{STAGE_LABEL[o.stage]}</Badge>
-          {o.duplicate_of ? <Link href={`/opportunities/${o.duplicate_of}`}><Badge tone="violet">Duplicate — see original</Badge></Link> : null}
-        </span>}
         actions={<a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="btn">Open original ↗</a>} />
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <section className="panel space-y-4 p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          {bs ? <Badge tone={bs.tone} title={bs.help}>{bs.label}</Badge> : null}
+          {CONTACTED_STAGES.has(o.stage) ? <Badge tone="green">Contacted</Badge> : null}
+          <span className="muted text-sm">{buyerName(g, o.organisation)}</span>
+        </div>
+        <div><h2 className="label">What they need</h2><p>{g.what || o.title}</p></div>
+        <div><h2 className="label">Why Solvant should contact them</h2>
+          <p>{g.why || <span className="muted">Not qualified yet: the buying intent has not been confirmed.</span>}</p></div>
+        <div><h2 className="label">Original request</h2>
+          <a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="break-all font-medium text-brand-600 underline">{o.url}</a>
+          <span className="muted text-sm"> · {platformName(o.url)} · posted {fmtDate(g.posted || o.published_at || o.discovered_at)}</span>
+          <blockquote className="mt-2 whitespace-pre-wrap rounded-lg border-l-4 border-brand-500 bg-brand-50/50 p-3 text-sm dark:bg-brand-500/5">
+            {g.evidence || (o.body_excerpt ?? "").slice(0, 500) || "Excerpt not retained. Open the original."}</blockquote></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><h2 className="label">Buyer information</h2>
+            <p className="text-sm">{g.business?.name || o.organisation || "Company name not given"}
+              {g.business?.website ? <> · <a className="underline" href={g.business.website} target="_blank" rel="noopener noreferrer nofollow">{g.business.website}</a></> : null}
+              {" · "}{g.business?.country || o.country || "Country not stated"}</p>
+            <p className="text-sm"><b>Contact:</b> {g.contact || "Through the original post only"}</p></div>
+          <div><h2 className="label">Budget</h2><p className="text-sm">{o.budget_text || "Not stated"}</p></div>
+        </div>
+        {g.approach || o.meta?.next_action ? <div><h2 className="label">Recommended approach</h2><p className="text-sm">{g.approach || o.meta?.next_action}</p></div> : null}
+        <div className="flex flex-wrap gap-2 border-t line pt-4">
+          <a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-primary">Open source ↗</a>
+          <CopyButton text={draft?.body ?? ""} />
+          {editable && !CONTACTED_STAGES.has(o.stage) ? <form action={markContacted}><input type="hidden" name="id" value={o.id} /><button className="btn">Mark contacted</button></form> : null}
+          {editable && o.buyer_status !== "rejected" ? <form action={rejectLead}><input type="hidden" name="id" value={o.id} /><button className="btn btn-danger">Reject lead</button></form> : null}
+        </div>
+      </section>
+
+      <details className="panel p-4">
+        <summary className="cursor-pointer text-sm font-medium">Full record, history and tools</summary>
+      <div className="mt-4 grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <Section title="Next step">
             <p className="text-sm"><Badge tone={step.tone}>{step.verb}</Badge> {step.label}</p>
@@ -315,6 +346,7 @@ export default async function OpportunityDetail({ params }: { params: Promise<{ 
           </Section>
         </div>
       </div>
+      </details>
     </div>
   );
 }
