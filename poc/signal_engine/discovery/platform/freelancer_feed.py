@@ -78,7 +78,16 @@ class NotConfigured(RuntimeError):
     pass
 
 
+# PAUSED 2026-12-01. Freelancer.com User Agreement s.33: no "robot, spider, scraper or other automated means to access the
+# Website via any means, including for the avoidance of doubt access to our API ... without our express written permission".
+# Automated collection stays off until the owner holds that written permission and sets FREELANCER_API_PERMITTED=1.
+def permitted() -> bool:
+    return os.environ.get("FREELANCER_API_PERMITTED") == "1"
+
+
 def _get(path: str, params: list[tuple[str, str]]) -> dict:
+    if not permitted():
+        raise NotConfigured("paused: Freelancer.com's terms require express written permission for automated API access")
     url = f"{API}{path}?{urllib.parse.urlencode(params)}"
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=25) as r:

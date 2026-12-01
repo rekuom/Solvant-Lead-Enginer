@@ -155,6 +155,15 @@ class GateHandlesApiSources(unittest.TestCase):
         self.assertEqual((out.state, out.meta["source_closed"]), ("closed", True))
 
 
+    def test_freelancer_feed_paused_without_written_permission(self):
+        with mock.patch.dict("os.environ", {"FREELANCER_API_PERMITTED": ""}):
+            with self.assertRaises(ff.NotConfigured):
+                ff.collect(days=1, queries=["n8n"], delay_s=0)
+            calls = []
+            out = b.recheck(5, get=lambda u: calls.append(u) or "", delay=0,
+                            rpc_fn=lambda fn, a: [{"url": "https://www.freelancer.com/projects/x/y", "title": "y"}] if fn == "board_checks_due" else {})
+            self.assertEqual((out["checked"], calls), (0, []))
+
     def test_freelancer_scope_prefilter(self):
         base = fl_project()
         ok = dict(base, title="Xero and HubSpot integration", jobs=[{"name": "API Integration"}], bid_stats={"bid_count": 12},

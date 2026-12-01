@@ -505,6 +505,8 @@ def recheck(limit: int = 40, get: Callable[[str], str] = _get, rpc_fn=None, dela
     due = rpc_fn("board_checks_due", {"p_token": os.environ.get("SIGNAL_INGEST_TOKEN", ""), "p_limit": limit}) or []
     checks = []
     for d in due:
+        if d["url"].startswith("https://www.freelancer.com/") and os.environ.get("FREELANCER_API_PERMITTED") != "1":
+            continue   # automated Freelancer.com access is paused (see freelancer_feed); the owner checks these by hand
         c = check_listing(d["url"], d.get("title"), get=get)
         checks.append({k: v for k, v in c.items() if k != "requirements"})
         time.sleep(delay)

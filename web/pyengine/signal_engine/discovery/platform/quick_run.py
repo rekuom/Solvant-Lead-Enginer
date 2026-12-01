@@ -1,6 +1,6 @@
 """'Run discovery' from the dashboard: a quick, bounded refresh executed by the website under the owner's own session.
 
-Reads fresh client projects from the public boards and the Freelancer.com official API (fewer queries, short polite delays), passes them through the same
+Reads fresh client projects from the public boards (fewer queries, short polite delays), passes them through the same
 ingest gate as the scheduled task, saves them with member_ingest_discovery (RLS: editors only), then re-checks the most
 important saved board leads. Deep qualification and proposal drafts remain the scheduled Claude task's job.
 Bounded so it finishes inside the website's 60-second function limit. Returns counts only.
@@ -24,8 +24,9 @@ def run(rpc_fn: Callable[[str, dict], object], days: int = 7, budget_s: float = 
     jobs = {"freelancermap": lambda: boards_reader.freelancermap(days, queries=QUICK_FM_QUERIES),
             "codeur": lambda: boards_reader.codeur(days, pages=2),
             "peopleperhour": lambda: boards_reader.peopleperhour(days, pages=1),
-            "airtable": lambda: boards_reader.airtable_jobs(days),
-            "freelancer": lambda: freelancer_feed.collect(days, queries=QUICK_FL_QUERIES, per_query=40, delay_s=0.3)[0]}
+            "airtable": lambda: boards_reader.airtable_jobs(days)}
+    if freelancer_feed.permitted():   # paused unless written permission is held (see freelancer_feed)
+        jobs["freelancer"] = lambda: freelancer_feed.collect(days, queries=QUICK_FL_QUERIES, per_query=40, delay_s=0.3)[0]
     found, stats = [], {}
     with ThreadPoolExecutor(max_workers=5) as pool:
         futures = {name: pool.submit(fn) for name, fn in jobs.items()}
