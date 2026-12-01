@@ -55,7 +55,7 @@ Direct buyers on community forums matter most: you can answer them in public, wi
    - `none`: the thread is closed and nothing is invited. These are dropped.
 
    A forum domain alone is never proof of a route. The ingest and the source re-checks store this state on the lead.
-2. Read each topic. Keep it only if a business or person asks an outside provider to deliver work Solvant does (automation, integrations, AI or chatbots, custom software). Drop sellers, staff vacancies, unpaid offers, product pitches and plain how-do-I questions.
+2. Read each topic. Keep it only if a business or person asks an outside provider to deliver work Solvant does (automation, integrations, AI or chatbots, custom software). Drop sellers, staff vacancies, unpaid offers, product pitches and plain how-do-I questions. Also drop personal (non-business) requests, and any request to get round a platform's access controls, anti-bot measures or terms, such as residential proxies for logged-in browsing or scraping blocked sites, even when the poster offers to pay.
 3. For each keeper, write a candidate with `kind: "customer"`, `buyer_status` and a complete `gate`, as in step 7 of the daily procedure. For `contact`, copy the topic's verified `contact.method`. Agencies looking for subcontractors get `kind: "partner"`.
 4. Write `out/agent/candidates-YYYYMMDDHH.json` as `{"candidates": [...], "searches": []}`. Run `agent_ingest` on it with `--dry-run`, then again without it. Duplicates of earlier runs are merged automatically.
 5. Final message, two lines at most: "Forum watch HH:MM — N new direct buyers", then each one's title and URL. Write "0 new direct buyers" when there are none; never pad the list.
