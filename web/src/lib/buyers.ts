@@ -41,10 +41,19 @@ export function contactRoute(url: string): "direct" | "marketplace" | "unknown" 
   return "unknown";
 }
 
-/** Mirrors solvant.contact_verified(): still open and confirmed at the source within 10 days. */
+const fresh = (iso?: string) => !!iso && Date.now() - new Date(iso).getTime() <= 10 * 864e5;
+
+/** The poster explicitly invited a private message or e-mail, and that was confirmed within 10 days (valid on closed threads). */
+export function privateInvited(o: { meta?: Record<string, any> | null }): boolean {
+  return o.meta?.contact?.state === "private_invited" && fresh(o.meta?.contact?.checked_at);
+}
+
+/** Mirrors solvant.contact_verified(): a route confirmed at the source within 10 days. */
 export function routeVerified(o: { verification?: string | null; source_state?: string | null; meta?: Record<string, any> | null }): boolean {
-  if (["closed", "removed"].includes(o.source_state ?? "")) return false;
-  const fresh = (iso?: string) => !!iso && Date.now() - new Date(iso).getTime() <= 10 * 864e5;
+  if (o.source_state === "removed") return false;
+  if (privateInvited(o)) return true;
+  if (o.meta?.contact?.state === "none" || o.source_state === "closed") return false;
+  if (o.meta?.contact?.state === "public_reply" && fresh(o.meta?.contact?.checked_at)) return true;
   const bc = o.meta?.board_check, sc = o.meta?.source_check;
   if (bc) return ["verified_open", "verified_posted"].includes(bc.status) && fresh(bc.checked_at);
   if (sc) return sc.status === "open" && fresh(sc.checked_at);

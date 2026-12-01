@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireMember } from "@/lib/session";
 import { Badge, PageHeader, StatCard, fmtDate } from "@/components/ui";
 import { RunDiscovery } from "@/components/run-discovery";
-import { BUYER_STATUS, CONTACTED_STAGES, buyerName, contactRoute, platformName, routeVerified, type Gate } from "@/lib/buyers";
+import { BUYER_STATUS, CONTACTED_STAGES, buyerName, contactRoute, platformName, privateInvited, routeVerified, type Gate } from "@/lib/buyers";
 
 export const metadata = { title: "Dashboard" };
 
@@ -17,7 +17,7 @@ export default async function Dashboard() {
     // qualified buyers only: genuine first, then potential; the commercial score only orders leads that passed the gate
     supabase.from("opportunities").select("id,title,organisation,budget_text,url,published_at,discovered_at,buyer_status,buyer_gate,stage,verification,source_state,meta")
       .in("buyer_status", ["genuine_buyer", "potential_buyer"]).is("duplicate_of", null).not("stage", "in", "(lost,archived)")
-      .or("source_state.is.null,source_state.not.in.(closed,removed)")
+      .or("source_state.is.null,source_state.not.in.(closed,removed),meta->contact->>state.eq.private_invited")
       .order("buyer_status").order("rank_score", { ascending: false }).limit(100),
   ]);
   const c = (counts ?? {}) as Counts;
@@ -32,7 +32,7 @@ export default async function Dashboard() {
         <StatCard label="Total qualified buyers" value={n("qualified")} href="/" />
         <StatCard label="New buyers today" value={n("new_today")} href="/" />
         <StatCard label="Ready to contact" value={n("ready_to_contact")} href="/" tone="green"
-          hint={`${n("ready_direct")} direct · ${n("ready_marketplace")} need a marketplace account${n("unverified_route") ? ` · ${n("unverified_route")} route not verified` : ""}`} />
+          hint={`${n("ready_public_reply")} public reply · ${n("ready_private_invited")} private message invited · ${n("ready_marketplace")} need a marketplace account${n("unverified_route") ? ` · ${n("unverified_route")} route not verified` : ""}`} />
         <StatCard label="Already contacted" value={n("contacted")} href="/" />
       </div>
 
@@ -49,6 +49,7 @@ export default async function Dashboard() {
                   {CONTACTED_STAGES.has(o.stage) ? <Badge tone="green">Contacted</Badge> : (() => {
                     const r = contactRoute(o.url), ok = routeVerified(o);
                     if (!ok || r === "unknown") return <Badge tone="gray" title="The contact route has not been confirmed at the source recently">Route not verified</Badge>;
+                    if (privateInvited(o)) return <Badge tone="green" title={o.meta?.contact?.method || "The poster invited a private message"}>Message invited</Badge>;
                     return r === "direct" ? <Badge tone="green" title="Reply publicly on the forum: no marketplace account needed">Contact directly</Badge>
                       : <Badge tone="amber" title="Proposals happen on the platform">Needs {platformName(o.url)} account</Badge>;
                   })()}
@@ -58,7 +59,7 @@ export default async function Dashboard() {
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                   <span><b>Budget:</b> {o.budget_text || "Not stated"}</span>
                   <span><b>Posted:</b> {fmtDate(g.posted || o.published_at || o.discovered_at)}</span>
-                  <span><b>Contact:</b> {g.contact || "See original"}</span>
+                  <span><b>Contact:</b> {o.meta?.contact?.method || g.contact || "See original"}</span>
                   <a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="font-medium text-brand-600 underline">
                     Original on {platformName(o.url)} ↗
                   </a>

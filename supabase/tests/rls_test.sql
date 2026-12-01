@@ -339,6 +339,19 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 select pg_temp.check((solvant.buyer_dashboard() ->> 'ready_direct')::int >= 1 and (solvant.buyer_dashboard() ->> 'ready_marketplace')::int >= 1
                      and (solvant.buyer_dashboard() ->> 'unverified_route')::int >= 1,
                      'ready to contact: direct and marketplace counted separately; unverified route not counted');
+select pg_temp.check(solvant.contact_verified('api_verified', 'closed', jsonb_build_object('contact', jsonb_build_object('state', 'private_invited', 'checked_at', now()::text)))
+                     and not solvant.contact_verified('api_verified', 'closed', '{}'::jsonb)
+                     and not solvant.contact_verified('api_verified', 'open', jsonb_build_object('contact', jsonb_build_object('state', 'none', 'checked_at', now()::text)))
+                     and not solvant.contact_verified('api_verified', 'removed', jsonb_build_object('contact', jsonb_build_object('state', 'private_invited', 'checked_at', now()::text))),
+                     'contact states: an invited private message survives a closed thread; none or removed never counts');
+reset role;
+select set_config('request.headers', json_build_object('x-signal-token', (select v from t_codes where k = 'ingest'))::text, false);
+set role anon;
+select solvant.record_source_checks('', '[{"url":"https://community.make.com/t/q-direct/11","status":"closed","contact":{"state":"private_invited","method":"Private message to @buyer (invited)","evidence":"send me a message"}}]');
+reset role;
+select set_config('request.headers', '', false);
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.check((solvant.buyer_dashboard() ->> 'ready_private_invited')::int >= 1, 'closed thread with an invited private message still ready to contact');
 select pg_temp.expect_error($q$select solvant.set_buyer_status((select id from solvant.opportunities where url = 'https://community.make.com/t/q-review/14'), 'genuine_buyer')$q$,
                             'promotion without evidence or reason is refused');
 select solvant.set_buyer_status((select id from solvant.opportunities where url = 'https://community.make.com/t/q-review/14'), 'potential_buyer', 'Spoke to them at an event; they asked for a quote');

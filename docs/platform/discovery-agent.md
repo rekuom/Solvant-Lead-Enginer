@@ -48,9 +48,15 @@ Direct buyers on community forums matter most: you can answer them in public, wi
    - Make (Hire Help and Hire a Pro), n8n, Bubble, WeWeb, Activepieces and Latenode;
    - the Shopify community job listings and the UiPath job board.
 
-   It makes two listing requests per forum and opens each fresh topic once, with a 1.5-second delay between requests.
+   It makes two listing requests per forum and opens each fresh topic once, with a 1.5-second delay between requests. Each topic carries a verified `contact` state:
+   - `public_reply`: the thread is open.
+   - `private_invited`: the poster explicitly invites a message or e-mail, and their public profile shows an active account. This stays valid after the thread closes.
+   - `unverified`: there is an invitation, but the profile couldn't be read.
+   - `none`: the thread is closed and nothing is invited. These are dropped.
+
+   A forum domain alone is never proof of a route. The ingest and the source re-checks store this state on the lead.
 2. Read each topic. Keep it only if a business or person asks an outside provider to deliver work Solvant does (automation, integrations, AI or chatbots, custom software). Drop sellers, staff vacancies, unpaid offers, product pitches and plain how-do-I questions.
-3. For each keeper, write a candidate with `kind: "customer"`, `buyer_status` and a complete `gate`, as in step 7 of the daily procedure. For `contact`, use the route the post itself gives: "Reply in the public thread on <forum>", or "Private message on <forum> (the post invites messages)". Agencies looking for subcontractors get `kind: "partner"`.
+3. For each keeper, write a candidate with `kind: "customer"`, `buyer_status` and a complete `gate`, as in step 7 of the daily procedure. For `contact`, copy the topic's verified `contact.method`. Agencies looking for subcontractors get `kind: "partner"`.
 4. Write `out/agent/candidates-YYYYMMDDHH.json` as `{"candidates": [...], "searches": []}`. Run `agent_ingest` on it with `--dry-run`, then again without it. Duplicates of earlier runs are merged automatically.
 5. Final message, two lines at most: "Forum watch HH:MM — N new direct buyers", then each one's title and URL. Write "0 new direct buyers" when there are none; never pad the list.
 

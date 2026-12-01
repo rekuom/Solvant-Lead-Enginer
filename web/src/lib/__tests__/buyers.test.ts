@@ -19,5 +19,10 @@ describe("contact routes", () => {
     expect(routeVerified({ source_state: "closed", verification: "api_verified", meta: {} })).toBe(false);
     expect(routeVerified({ meta: { source_check: { status: "open", checked_at: now } } })).toBe(true);
     expect(routeVerified({ verification: "search_snippet_only", meta: {} })).toBe(false);
+    // closed thread, but the poster invited a private message and the account was confirmed recently
+    expect(routeVerified({ source_state: "closed", meta: { contact: { state: "private_invited", checked_at: now } } })).toBe(true);
+    expect(routeVerified({ source_state: "closed", meta: { contact: { state: "private_invited", checked_at: old } } })).toBe(false);
+    expect(routeVerified({ meta: { contact: { state: "none", checked_at: now }, source_check: { status: "open", checked_at: now } } })).toBe(false);
+    expect(routeVerified({ source_state: "removed", meta: { contact: { state: "private_invited", checked_at: now } } })).toBe(false);
   });
 });

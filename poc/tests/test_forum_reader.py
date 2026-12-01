@@ -53,7 +53,9 @@ class Watch(unittest.TestCase):
 
         def fake_thread(urls, max_threads=25):
             seen.extend(urls)
-            return [{"url": u, "title": "t", **texts[u], "seller": bool(fr.SELLER_BODY.search(texts[u]["text"]))} for u in urls]
+            return [{"url": u, "title": "t", **texts[u], "seller": bool(fr.SELLER_BODY.search(texts[u]["text"])),
+                     "contact": fr.contact_state("community.n8n.io", {"closed": texts[u]["closed"]}, texts[u]["text"], get=lambda x: {"user": {"username": "a"}})}
+                    for u in urls]
         with mock.patch.object(fr, "latest", return_value=listed), mock.patch.object(fr, "thread", side_effect=fake_thread):
             out = fr.watch(2)
         self.assertEqual([t["url"] for t in out], ["https://community.make.com/t/a/1"])
@@ -69,3 +71,31 @@ class Watch(unittest.TestCase):
         for t in ["My client has started using WPForms; so looking for someone that I can brief",
                   "We are currently building out an automated booking flow and we need some help"]:
             self.assertFalse(fr.SELLER_BODY.search(t), t)
+
+
+class ContactState(unittest.TestCase):
+    """Contact route = what the source permits now; a closed thread with an invited private message stays reachable."""
+    ACTIVE = staticmethod(lambda u: {"user": {"username": "buyer"}})
+
+    def state(self, closed, text, get=None):
+        d = {"closed": closed, "details": {"created_by": {"username": "buyer"}}}
+        return fr.contact_state("community.n8n.io", d, text, get=get or self.ACTIVE)
+
+    def test_states(self):
+        self.assertEqual(self.state(False, "We need help building this.")["state"], "public_reply")
+        c = self.state(True, "Drop a comment below or send me a message with your portfolio.")
+        self.assertEqual((c["state"], c["public_reply"]), ("private_invited", False))
+        self.assertIn("@buyer", c["method"])
+        self.assertEqual(self.state(True, "We need help building this.")["state"], "none")
+        self.assertIn("E-mail", self.state(True, "Contact: ops@example.co.uk")["method"])
+
+    def test_invitation_needs_an_active_poster(self):
+        import urllib.error
+        def gone(u):
+            raise urllib.error.HTTPError(u, 404, "nf", {}, None)
+        def down(u):
+            raise TimeoutError()
+        self.assertEqual(self.state(True, "DM me if interested", get=gone)["state"], "none")
+        self.assertEqual(self.state(True, "DM me if interested", get=down)["state"], "unverified")
+        suspended = lambda u: {"user": {"username": "buyer", "suspended_till": "2027-01-01"}}
+        self.assertEqual(self.state(True, "DM me if interested", get=suspended)["state"], "none")

@@ -257,6 +257,8 @@ def verify_source(rec: RawRecord, fetch=None, fetch_freelancer=None, fetch_board
                 rec.created_at = t.get("created") or rec.created_at
                 rec.verification = "api_verified"
                 rec.meta.update(verification_route="Discourse topic API (original forum)", source_closed=bool(t.get("closed")))
+                if t.get("contact"):
+                    rec.meta["contact"] = t["contact"]
         elif host in boards_reader.BOARD_HOSTS and rec.meta.get("board_listing"):
             chk = (fetch_board or boards_reader.check_listing)(rec.url, rec.title)
             apply_board_check(rec, chk)

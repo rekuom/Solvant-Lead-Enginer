@@ -89,7 +89,10 @@ def forum_recheck(limit: int = 40, rpc_fn=None, fetch=None) -> dict:
         try:
             t = fetch(url)
             status = "removed" if not t else ("closed" if t.get("closed") else "open")
-            checks.append({"url": url, "status": status, "detail": "topic closed by the forum" if status == "closed" else ""})
+            chk = {"url": url, "status": status, "detail": "topic closed by the forum" if status == "closed" else ""}
+            if t and t.get("contact"):
+                chk["contact"] = t["contact"]
+            checks.append(chk)
         except urllib.error.HTTPError as exc:
             checks.append({"url": url, "status": "removed" if exc.code in (404, 410) else "unreachable", "detail": f"HTTP {exc.code}"})
         except Exception as exc:

@@ -15,6 +15,8 @@ import json
 import re
 import sys
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Optional
@@ -55,6 +57,58 @@ SELLER_BODY = re.compile(r"\bwhat i can (help|do)\b|\bi speciali[sz]e in\b|\bhir
                          r"\bi(?:['’]| a)m looking for ([\w-]+ ){0,4}(projects|clients|tasks|opportunities)\b", re.I)
 
 
+# the poster explicitly invites private contact (message, DM, e-mail) — the only basis for a "private_invited" route
+PM_INVITE = re.compile(r"\b(send|drop|shoot) (me|us) an? (private |direct |quick |short )?(message|msg|dm|pm|note|line|email|e-mail)\b|"
+                       r"\b(message|dm|pm|email|e-mail|contact) (me|us)( directly| privately)?\b|\breach out (to (me|us) )?(directly|privately|via)\b|"
+                       r"\b(private|direct) message\b|\bin (my|the) (dms?|inbox)\b|\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b", re.I)
+_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b", re.I)
+FORUM_NAMES = {"community.make.com": "Make community", "community.n8n.io": "n8n community", "forum.bubble.io": "Bubble forum",
+               "community.weweb.io": "WeWeb community", "community.activepieces.com": "Activepieces community",
+               "community.latenode.com": "Latenode community", "community.shopify.com": "Shopify community", "forum.uipath.com": "UiPath forum"}
+
+
+def poster_active(host: str, username: str, get=None) -> Optional[bool]:
+    """Public profile check: the account still exists and is not suspended or silenced. None when it cannot be read."""
+    if not username:
+        return None
+    try:
+        u = (get or _get)(f"https://{host}/u/{urllib.parse.quote(username)}.json").get("user") or {}
+    except urllib.error.HTTPError as exc:
+        return False if exc.code == 404 else None
+    except Exception:
+        return None
+    return bool(u.get("username")) and not u.get("suspended_till") and not u.get("silenced_till")
+
+
+def contact_state(host: str, d: dict, text: str, get=None) -> dict:
+    """What the source itself permits, checked now:
+    public_reply     the thread is open: reply publicly (needs a free forum account)
+    private_invited  the poster explicitly invites a message or e-mail AND their account is active (valid even if the thread is closed)
+    unverified       an invitation exists but the poster's account could not be confirmed
+    none             the thread is closed/archived and no private contact is invited, or the poster's account is gone
+    A forum domain alone never counts: anonymous visitors cannot see whether a member accepts messages, so the private route
+    needs the poster's own invitation."""
+    forum = FORUM_NAMES.get(host, host)
+    user = ((d.get("details") or {}).get("created_by") or {}).get("username") or \
+        (((d.get("post_stream") or {}).get("posts") or [{}])[0] or {}).get("username") or ""
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    is_open = not (d.get("closed") or d.get("archived"))
+    invite = PM_INVITE.search(text or "")
+    if invite:
+        active = poster_active(host, user, get)
+        if active:
+            how = ("E-mail address given in the post" if _EMAIL.search(invite.group(0))
+                   else f"Private message to @{user} on the {forum} (invited in the post; needs a free forum account)")
+            return {"state": "private_invited", "method": how, "evidence": invite.group(0)[:80], "checked_at": now, "public_reply": is_open}
+        if active is False:
+            return {"state": "none", "method": "The poster's account is no longer active", "evidence": invite.group(0)[:80], "checked_at": now}
+        return {"state": "unverified", "method": "Invitation found, but the poster's profile could not be read", "evidence": invite.group(0)[:80],
+                "checked_at": now, "public_reply": is_open}
+    if is_open:
+        return {"state": "public_reply", "method": f"Reply in the public thread on the {forum} (needs a free forum account)", "checked_at": now}
+    return {"state": "none", "method": "Thread closed and no private contact invited", "checked_at": now}
+
+
 def _get(url: str) -> dict:
     return json.load(urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20))
 
@@ -86,20 +140,24 @@ def latest(days: int = 7) -> list[dict]:
     return found
 
 
-def topic_text(d: dict) -> dict:
+def topic_text(d: dict, host: Optional[str] = None) -> dict:
     p = (d.get("post_stream") or {}).get("posts", [{}])[0]
     text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", p.get("cooked", "")))).strip()
+    extra = {"contact": contact_state(host, d, text)} if host else {}
     return {"title": d.get("title"), "created": str(d.get("created_at", ""))[:10], "closed": d.get("closed"), "text": text[:1500],
-            "replies": max(0, int(d.get("posts_count") or 1) - 1), "seller": bool(SELLER_BODY.search(text[:600]))}
+            "replies": max(0, int(d.get("posts_count") or 1) - 1), "seller": bool(SELLER_BODY.search(text[:600])), **extra}
 
 
 def watch(days: int = 2, max_threads: int = 25) -> list[dict]:
-    """Frequent lightweight check: fresh hiring topics, opened only when new, minus closed threads, sellers and jobs.
+    """Frequent lightweight check: fresh hiring topics, minus sellers, jobs and threads with no permitted contact route.
+    A closed thread is kept when the poster explicitly invites private contact and their account is active.
     Two listing requests per forum and one topic read per fresh topic, with the polite delay. The ingest deduplicates."""
     fresh = list({t["url"]: t for t in latest(days) if "error" not in t and t.get("kind") != "employment"}.values())  # a topic can sit in two categories
     out = []
     for t in thread([t["url"] for t in fresh], max_threads):
-        if t.get("error") or t.get("closed") or t.get("seller") or SELLER.search(t.get("text", "")[:300]):
+        if t.get("error") or t.get("seller") or SELLER.search(t.get("text", "")[:300]):
+            continue
+        if (t.get("contact") or {}).get("state") == "none":   # closed and no private contact invited: nothing permitted
             continue
         if EMPLOYMENT.search(t.get("text", "")[:800]):
             continue
@@ -112,7 +170,7 @@ def fetch_topic(url: str) -> Optional[dict]:
     m = re.match(r"https://([^/]+)/t/(?:[^/]+/)?(\d+)", url)
     if not m or m.group(1) not in FORUM_HOSTS:
         return None
-    return topic_text(_get(f"https://{m.group(1)}/t/{m.group(2)}.json"))
+    return topic_text(_get(f"https://{m.group(1)}/t/{m.group(2)}.json"), m.group(1))
 
 
 def thread(urls: list[str], max_threads: int = 25) -> list[dict]:
@@ -123,7 +181,7 @@ def thread(urls: list[str], max_threads: int = 25) -> list[dict]:
             out.append({"url": u, "error": "not an approved forum thread"})
             continue
         try:
-            out.append({"url": u.split("?")[0], **topic_text(_get(f"https://{m.group(1)}/t/{m.group(2)}.json"))})
+            out.append({"url": u.split("?")[0], **topic_text(_get(f"https://{m.group(1)}/t/{m.group(2)}.json"), m.group(1))})
         except Exception as exc:
             out.append({"url": u, "error": type(exc).__name__})
         time.sleep(DELAY_S)
