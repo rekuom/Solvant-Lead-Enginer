@@ -6,6 +6,7 @@ search endpoints, no crawling of pagination. Output is for the agent to qualify;
 
   python -m signal_engine.discovery.platform.forum_reader latest --days 7            # fresh hiring topics (titles + urls)
   python -m signal_engine.discovery.platform.forum_reader thread URL [URL...]        # topic text for qualification
+  python -m signal_engine.discovery.platform.forum_reader watch --days 2             # open, non-seller buyer topics (frequent watch)
 """
 from __future__ import annotations
 
@@ -26,6 +27,9 @@ FORUMS = [  # (host, category slug, category id) — public hiring categories (r
     ("community.weweb.io", "jobs", 22),
     ("community.activepieces.com", "marketplace", 8),
     ("community.latenode.com", "find-the-perfect-partner-to-support-your-business-needs", 9),
+    ("community.make.com", "hire-a-pro", 50),
+    ("community.shopify.com", "job-listings", 334),
+    ("forum.uipath.com", "uipath-jobs", 26),
 ]
 FORUM_HOSTS = {h for h, _, _ in FORUMS}
 DELAY_S = 1.5
@@ -39,6 +43,16 @@ NOT_DEMAND = re.compile(r"\binternship\b|\bvolunteer\b|\bcommission[- ](based|on
 # employment: kept, but labelled so it lands in the separate recruitment pipeline (F), never mixed with customers
 EMPLOYMENT = re.compile(r"\bfull[- ]time\b|\bsalary\b|\bper (month|year|annum)\b|/month\b|\bk/yr\b|\bbenefits\b|\bpermanent\b|"
                         r"\bjoin our team\b|\bhybrid\b|\bon-?site\b", re.I)
+
+
+# a seller's advert written as a normal post (common in "Hire a Pro" sections): judged on the opening of the first post
+SELLER_BODY = re.compile(r"\bwhat i can (help|do)\b|\bi speciali[sz]e in\b|\bhire me\b|\bmy services\b|\bbook a (free )?(call|consultation)\b|"
+                         r"\bdm me (for|if)\b|\bi(?:['’]| a)m an? (\w+ )?(integration|automation|n8n|make|ai|software|full[- ]stack) "
+                         r"(engineer|specialist|expert|developer|consultant)\b|\bwe (are|['’]re) an? (\w+ )?(agency|studio|team) (that|who|specialising|specializing)\b|"
+                         r"\bportfolio\s*:|\bcase studies\b|\bwe(?:['’]| a)re [A-Z]?\w+( \w+)?, an? (\w+ )*(studio|agency|consultancy)\b|"
+                         r"\bwhat we (build|do|offer)\b|\bour (new )?(all-in-one |white-label\w* )?services?\b|\bhow we work\b|\bwhite-?label|"
+                         r"\bfounder of [A-Z]\w+ (services|agency|studio|labs?|consulting)\b|\bfree (discovery )?call\b|"
+                         r"\bi(?:['’]| a)m looking for ([\w-]+ ){0,4}(projects|clients|tasks|opportunities)\b", re.I)
 
 
 def _get(url: str) -> dict:
@@ -75,7 +89,22 @@ def latest(days: int = 7) -> list[dict]:
 def topic_text(d: dict) -> dict:
     p = (d.get("post_stream") or {}).get("posts", [{}])[0]
     text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", p.get("cooked", "")))).strip()
-    return {"title": d.get("title"), "created": str(d.get("created_at", ""))[:10], "closed": d.get("closed"), "text": text[:1500]}
+    return {"title": d.get("title"), "created": str(d.get("created_at", ""))[:10], "closed": d.get("closed"), "text": text[:1500],
+            "replies": max(0, int(d.get("posts_count") or 1) - 1), "seller": bool(SELLER_BODY.search(text[:600]))}
+
+
+def watch(days: int = 2, max_threads: int = 25) -> list[dict]:
+    """Frequent lightweight check: fresh hiring topics, opened only when new, minus closed threads, sellers and jobs.
+    Two listing requests per forum and one topic read per fresh topic, with the polite delay. The ingest deduplicates."""
+    fresh = list({t["url"]: t for t in latest(days) if "error" not in t and t.get("kind") != "employment"}.values())  # a topic can sit in two categories
+    out = []
+    for t in thread([t["url"] for t in fresh], max_threads):
+        if t.get("error") or t.get("closed") or t.get("seller") or SELLER.search(t.get("text", "")[:300]):
+            continue
+        if EMPLOYMENT.search(t.get("text", "")[:800]):
+            continue
+        out.append(t)
+    return out
 
 
 def fetch_topic(url: str) -> Optional[dict]:
@@ -106,6 +135,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     if argv[:1] == ["latest"]:
         days = int(argv[argv.index("--days") + 1]) if "--days" in argv else 7
         print(json.dumps(latest(days), ensure_ascii=False, indent=1))
+        return 0
+    if argv[:1] == ["watch"]:
+        days = int(argv[argv.index("--days") + 1]) if "--days" in argv else 2
+        print(json.dumps(watch(days), ensure_ascii=False, indent=1))
         return 0
     if argv[:1] == ["thread"]:
         print(json.dumps(thread(argv[1:]), ensure_ascii=False, indent=1))

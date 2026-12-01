@@ -40,6 +40,20 @@ Reddit and Threads block Anthropic's search crawler, so they aren't searched. Th
 
 Volume limits per run: about 30 searches and 25 page reads. Never bypass a login, paywall, robots rule or rate limit.
 
+## Forum watch (every 3 hours, 07:00 to 22:00 UK time)
+
+Direct buyers on community forums matter most: you can answer them in public, with no marketplace account. Their threads close within hours (the n8n jobs board often closes a topic the same day), so a lightweight watch runs between daily runs. Keep it short and cheap: no web searches, no boards, no drafts. Run it from `poc/`, with the same `export` as the daily procedure.
+
+1. Run `git pull --ff-only`, then `python -m signal_engine.discovery.platform.forum_reader watch --days 2 > out/agent/watch-YYYYMMDDHH.json`. This lists open, non-seller, non-employment topics from the hiring sections of:
+   - Make (Hire Help and Hire a Pro), n8n, Bubble, WeWeb, Activepieces and Latenode;
+   - the Shopify community job listings and the UiPath job board.
+
+   It makes two listing requests per forum and opens each fresh topic once, with a 1.5-second delay between requests.
+2. Read each topic. Keep it only if a business or person asks an outside provider to deliver work Solvant does (automation, integrations, AI or chatbots, custom software). Drop sellers, staff vacancies, unpaid offers, product pitches and plain how-do-I questions.
+3. For each keeper, write a candidate with `kind: "customer"`, `buyer_status` and a complete `gate`, as in step 7 of the daily procedure. For `contact`, use the route the post itself gives: "Reply in the public thread on <forum>", or "Private message on <forum> (the post invites messages)". Agencies looking for subcontractors get `kind: "partner"`.
+4. Write `out/agent/candidates-YYYYMMDDHH.json` as `{"candidates": [...], "searches": []}`. Run `agent_ingest` on it with `--dry-run`, then again without it. Duplicates of earlier runs are merged automatically.
+5. Final message, two lines at most: "Forum watch HH:MM — N new direct buyers", then each one's title and URL. Write "0 new direct buyers" when there are none; never pad the list.
+
 ## Procedure
 
 Set this once for the commands below: `export SUPABASE_URL=https://dfnaevcsergsphiiodtm.supabase.co SUPABASE_PUBLISHABLE_KEY=sb_publishable_y4MeQOuV_ZyEppl39oRVVw_wK_fW8Pf`. Run the commands from `poc/`.
@@ -60,9 +74,10 @@ Set this once for the commands below: `export SUPABASE_URL=https://dfnaevcsergsp
 3a. **Freelancer.com: PAUSED (2026-12-01).** Section 33 of Freelancer.com's User Agreement forbids "any robot, spider, scraper or other automated means to access the Website … including … our API … without our express written permission". Don't run `freelancer_feed`; the code refuses unless `FREELANCER_API_PERMITTED=1`. Board re-checks skip Freelancer leads too, so the owner checks existing ones by hand. Resume only once the owner holds written permission from Freelancer.com.
 3b. **Marketplace access (checked 2026-11-30).** Don't build readers for these, and don't fetch their pages:
    - **Upwork** and **Freelancer.com web pages**: their terms forbid automated access, and Upwork's robots rules block job search and RSS. Upwork arrives only through alert e-mails (account-activation step 3) or the owner's own use of the official Upwork connector in Claude. Freelancer is paused (3a).
-   - **Workana, Guru, Truelancer, Malt** and **UK Business Forums**: behind bot challenges (Cloudflare, Incapsula and similar), and a challenge must not be bypassed. Use search-result text only (step 6), and keep those leads in Review until the owner checks them.
+   - **Workana, Guru, Truelancer, Malt**, **UK Business Forums** and the **Zapier community** (returns "Access Denied" to automated requests): behind bot challenges (Cloudflare, Incapsula and similar), and a challenge must not be bypassed. Use search-result text only (step 6), and keep those leads in Review until the owner checks them.
+   - **Hacker News "Seeking freelancer" thread**: readable via its official API, but in November 2026 all 19 posts were sellers and none were buyers. Don't spend searches on it.
    - **Reddit, Threads, LinkedIn, Facebook, Instagram, X**: never fetched. Social results are search snippets only and stay unverified.
-4. **Forum feed: hiring posts from the last 7 days** (kept running, not expanded). Run `python -m signal_engine.discovery.platform.forum_reader latest --days 7`. It covers the hiring sections of Make, n8n, Bubble, WeWeb, Activepieces and Latenode, and already drops sellers, unpaid, commission-only and internship posts. Each topic has a `kind`: `project_or_partner` or `employment`. Read the remaining topics with `forum_reader thread <urls…>` (at most 25).
+4. **Forum feed: hiring posts from the last 7 days** (kept running, not expanded). Run `python -m signal_engine.discovery.platform.forum_reader latest --days 7`. It covers the hiring sections of Make (Hire Help and Hire a Pro), n8n, Bubble, WeWeb, Activepieces, Latenode, the Shopify community job listings and the UiPath job board, and already drops sellers, unpaid, commission-only and internship posts. Each topic has a `kind`: `project_or_partner` or `employment`. Read the remaining topics with `forum_reader thread <urls…>` (at most 25).
 5. **Breadth: about 20 searches** using the `WebSearch` tool (`mode: standard`), allocated by today's search plan across the strategies in the search set below. Prefer results from the last 7 days and skip undated marketplace results. **Never search Reddit or Threads**: they block Anthropic's crawler, and the block must not be worked around.
    - **Log every search, including those that found nothing**, as `{"strategy": "<tag>", "query": "<text>", "lang": "en", "kept": <candidates kept from it>}`.
    - Tag each candidate's `query` the same way: `"<strategy>: <query text>"`.

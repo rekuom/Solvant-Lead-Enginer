@@ -33,3 +33,39 @@ class ForumReader(unittest.TestCase):
 
     def test_only_approved_forums_are_read(self):
         self.assertIn("error", fr.thread(["https://www.reddit.com/r/x/comments/1/a"])[0])
+
+
+class Watch(unittest.TestCase):
+    """Frequent watch: only open, non-seller, non-employment buyer topics, each once (no network)."""
+
+    def test_watch_keeps_open_buyers_only(self):
+        from unittest import mock
+        from signal_engine.discovery.platform import forum_reader as fr
+        listed = [{"url": "https://community.make.com/t/a/1", "title": "Integration from WPForms to Capsule CRM", "kind": "project_or_partner"},
+                  {"url": "https://community.make.com/t/a/1", "title": "Integration from WPForms to Capsule CRM", "kind": "project_or_partner"},
+                  {"url": "https://community.make.com/t/b/2", "title": "Synexa | AI document automation", "kind": "project_or_partner"},
+                  {"url": "https://community.n8n.io/t/c/3", "title": "Booking bot", "kind": "project_or_partner"},
+                  {"url": "https://community.n8n.io/t/d/4", "title": "Ops lead", "kind": "employment"}]
+        texts = {"https://community.make.com/t/a/1": {"text": "My client uses WPForms. Looking for someone I can brief to set up the scenarios.", "closed": False},
+                 "https://community.make.com/t/b/2": {"text": "Hi! We’re Synexa, an automation studio based in Madrid.", "closed": False},
+                 "https://community.n8n.io/t/c/3": {"text": "We need help with the backend logic.", "closed": True}}
+        seen = []
+
+        def fake_thread(urls, max_threads=25):
+            seen.extend(urls)
+            return [{"url": u, "title": "t", **texts[u], "seller": bool(fr.SELLER_BODY.search(texts[u]["text"]))} for u in urls]
+        with mock.patch.object(fr, "latest", return_value=listed), mock.patch.object(fr, "thread", side_effect=fake_thread):
+            out = fr.watch(2)
+        self.assertEqual([t["url"] for t in out], ["https://community.make.com/t/a/1"])
+        self.assertEqual(len(seen), 3)    # deduplicated; the employment topic is never opened
+
+    def test_seller_adverts_detected_in_first_post(self):
+        from signal_engine.discovery.platform import forum_reader as fr
+        for t in ["I’m Katerina, an integration engineer specializing in Make apps. What I can help with",
+                  "Hi Makers, we’re Occelatus Labs, a small automation studio founded in 2026.",
+                  "I’m Iris, founder of Brugts Services. Free call.",
+                  "My name is Mustafa, and I’m looking for small n8n automation projects"]:
+            self.assertTrue(fr.SELLER_BODY.search(t), t)
+        for t in ["My client has started using WPForms; so looking for someone that I can brief",
+                  "We are currently building out an automated booking flow and we need some help"]:
+            self.assertFalse(fr.SELLER_BODY.search(t), t)
