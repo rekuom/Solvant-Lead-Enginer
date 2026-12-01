@@ -99,3 +99,15 @@ class ContactState(unittest.TestCase):
         self.assertEqual(self.state(True, "DM me if interested", get=down)["state"], "unverified")
         suspended = lambda u: {"user": {"username": "buyer", "suspended_till": "2027-01-01"}}
         self.assertEqual(self.state(True, "DM me if interested", get=suspended)["state"], "none")
+
+
+class Signals(unittest.TestCase):
+    def test_problem_titles_and_solicitation(self):
+        from signal_engine.discovery.platform import forum_reader as fr
+        self.assertTrue(fr.PROBLEM.search("Keeping stock numbers in sync between Shopify and Etsy"))
+        self.assertTrue(fr.PROBLEM.search("How do you stop subscription renewals automatically when a customer refunds"))
+        self.assertFalse(fr.PROBLEM.search("Remove Price In Horizon Theme"))
+        self.assertTrue(fr.SIGNAL_SELLER.search("[Offer] $49 Fix File for your products"))
+        self.assertTrue(fr.SIGNAL_SELLER.search("Looking for 5 multi-location stores to test bundle stock sync (free, I'm the developer)"))
+        self.assertTrue(fr.SOLICIT.search("We are happy to pay someone to set this up"))
+        self.assertFalse(fr.SOLICIT.search("How do others deal with locked PDFs in a loop?"))

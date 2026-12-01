@@ -7,6 +7,7 @@ search endpoints, no crawling of pagination. Output is for the agent to qualify;
   python -m signal_engine.discovery.platform.forum_reader latest --days 7            # fresh hiring topics (titles + urls)
   python -m signal_engine.discovery.platform.forum_reader thread URL [URL...]        # topic text for qualification
   python -m signal_engine.discovery.platform.forum_reader watch --days 2             # open, non-seller buyer topics (frequent watch)
+  python -m signal_engine.discovery.platform.forum_reader signals --days 7           # business owners describing solvable problems
 """
 from __future__ import annotations
 
@@ -188,6 +189,51 @@ def thread(urls: list[str], max_threads: int = 25) -> list[dict]:
     return out
 
 
+# business-owner problem signals: categories where merchants and operators describe their own operational problems
+SIGNAL_SOURCES = [("community.shopify.com", slug, cid) for slug, cid in [
+    ("accounting-taxes", 223), ("shopify-flow", 304), ("shopify-apps", 186), ("retail-point-of-sale", 180),
+    ("payments-shipping-fulfilment", 217), ("data-analytics", 293), ("ask-offer", 294), ("shopify-plus", 88),
+    ("productivity", 285), ("ai-build-your-business", 308), ("shopify-discussion", 95)]] + [
+    ("community.make.com", "questions", 66), ("community.n8n.io", "questions", 12)]
+PROBLEM = re.compile(r"\b(manual(ly)?|by hand|automat\w*|sync\w*|integrat\w*|connect\w*|import\w*|export\w*|spreadsheet|excel|csv|"
+                     r"google sheets?|xero|quickbooks|sage|netsuite|erp|crm|hubspot|zoho|salesforce|klaviyo|whatsapp|invoic\w*|"
+                     r"bookkeep\w*|reconcil\w*|inventory|stock (levels?|numbers?|sync)|multiple (stores|locations|channels)|duplicate\w*|"
+                     r"every (day|week|order)|time[- ]consuming|workflow|chat ?bot|customer (service|support|enquir\w*)|missed|data entry|"
+                     r"report\w*|subscriptions?|refunds?|orders?)\b", re.I)
+SOLICIT = re.compile(r"\b(hire|hiring|looking for (a|an|someone)|need (a|an) (developer|expert|freelancer|consultant|agency|partner)|"
+                     r"recommend (a|an|someone|any) (developer|expert|agency|consultant|freelancer|partner)|(will|happy to|willing to) pay|"
+                     r"paid (help|work|project)|budget|quote)\b", re.I)
+SIGNAL_SELLER = re.compile(r"\[offer\]|\bdisclosure\b|\bi'?m the developer\b|\bour app\b|\bfree (audit|score|kit|trial)\b|\bi built\b|"
+                           r"\bwe built\b|\bfor hire\b|\blooking for \d+ (stores|merchants|shops)\b", re.I)
+
+
+def signals(days: int = 7, max_threads: int = 30) -> dict:
+    """Business-problem signals: fresh topics whose title describes an operational problem Solvant can solve. Each is opened
+    once; `solicited` marks an explicit request for outside help. The agent decides: explicit request -> buyer gate;
+    problem only -> potential prospect (never a confirmed buyer). Sellers and vendor 'research' posts are dropped."""
+    cut = datetime.now(timezone.utc) - timedelta(days=days)
+    hits, stats = [], {}
+    for host, slug, cid in SIGNAL_SOURCES:
+        try:
+            topics = _get(f"https://{host}/c/{slug}/{cid}/l/latest.json")["topic_list"]["topics"]
+        except Exception as exc:
+            stats[f"{host}/{slug}"] = f"error: {type(exc).__name__}"
+            continue
+        fresh = [t for t in topics if not t.get("pinned")
+                 and datetime.fromisoformat(str(t["created_at"]).replace("Z", "+00:00")) > cut]
+        keep = [t for t in fresh if PROBLEM.search(t.get("title") or "") and not SIGNAL_SELLER.search(t.get("title") or "")]
+        stats[f"{host}/{slug}"] = {"fresh": len(fresh), "problem_titles": len(keep)}
+        hits += [f"https://{host}/t/{t.get('slug') or 'topic'}/{t['id']}" for t in keep]
+        time.sleep(DELAY_S)
+    items = []
+    for t in thread(list(dict.fromkeys(hits)), max_threads):
+        if t.get("error") or t.get("seller") or SIGNAL_SELLER.search(t.get("text", "")[:400]):
+            continue
+        t["solicited"] = bool(SOLICIT.search(f"{t.get('title', '')} {t.get('text', '')}"))
+        items.append(t)
+    return {"sources": stats, "items": items}
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["latest"]:
@@ -197,6 +243,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     if argv[:1] == ["watch"]:
         days = int(argv[argv.index("--days") + 1]) if "--days" in argv else 2
         print(json.dumps(watch(days), ensure_ascii=False, indent=1))
+        return 0
+    if argv[:1] == ["signals"]:
+        days = int(argv[argv.index("--days") + 1]) if "--days" in argv else 7
+        print(json.dumps(signals(days), ensure_ascii=False, indent=1))
         return 0
     if argv[:1] == ["thread"]:
         print(json.dumps(thread(argv[1:]), ensure_ascii=False, indent=1))
