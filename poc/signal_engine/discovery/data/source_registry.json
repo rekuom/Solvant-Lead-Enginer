@@ -676,15 +676,15 @@
    "key": "bluesky",
    "name": "Bluesky (AT Protocol)",
    "family": "social",
-   "status": "restricted",
+   "status": "permitted",
    "collection": "api",
-   "connector": null,
+   "connector": "bsky_reader",
    "enabled_by_default": false,
    "pipelines": [
     "A",
     "D"
    ],
-   "auth": "app password",
+   "auth": "none",
    "cost": "free",
    "rate_limit": "",
    "commercial_reuse": "unknown",
@@ -694,8 +694,8 @@
    "evidence": [
     "https://docs.bsky.app"
    ],
-   "review_date": "2026-11-06",
-   "notes": "searchPosts requires authentication (403 anonymous, per multiple reports). Needs an app password. Not built. Agent discovery (2026-11-19): found via search-engine results by the scheduled Claude task; the platform page itself is never fetched."
+   "review_date": "2026-12-08",
+   "notes": "Official AppView API: app.bsky.feed.searchPosts on api.bsky.app answers unauthenticated (public.api.bsky.app returns 403). Read-only, minimal excerpts, deletions honoured by re-check, public replies only (no unsolicited DMs). Pilot 2026-12-08: 20 customer-language queries, 39 posts in 14 days, 0 genuine buyers (all vendor or content posts)."
   },
   {
    "key": "mastodon",

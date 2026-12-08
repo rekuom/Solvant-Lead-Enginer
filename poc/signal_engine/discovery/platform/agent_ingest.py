@@ -70,7 +70,7 @@ PLATFORMS = [
     ("forocoches.com", "eu_business_communities"), ("forum.frandroid.com", "eu_business_communities"),
 ]
 # official/licensed APIs whose candidates arrive from a feed module (not from a page the agent read)
-API_SOURCES = {"freelancer": "freelancer_com", "theirstack": "theirstack"}
+API_SOURCES = {"freelancer": "freelancer_com", "theirstack": "theirstack", "bluesky": "bluesky"}
 # platforms whose pages the agent may read (public forums / GitHub, low volume, robots.txt permitting)
 PAGE_READ_ALLOWED = {"n8n_community", "make_community", "zapier_community", "power_platform_community", "indie_hackers",
                      "hubspot_salesforce_pipedrive_zoho_ghl", "shopify_woo_xero_qbo_airtable_notion_bubble_webflow_stripe",
@@ -156,6 +156,8 @@ def to_record(c: dict) -> RawRecord:
     if not url.startswith("https://"):
         raise Rejected("url must be https")
     api = c.get("source_api") if c.get("source_api") in API_SOURCES else None
+    if api == "bluesky" and platform_of(url) != "bluesky":
+        api = None                       # a Bluesky API candidate must point at bsky.app
     if api == "freelancer" and platform_of(url) != "freelancer_com":
         api = None                       # a Freelancer API candidate must point at freelancer.com
     if REJECT_ALWAYS.search(url) or (not api and REJECT_URL.search(url)):
@@ -187,7 +189,8 @@ def to_record(c: dict) -> RawRecord:
             "verification_route": "agent read the original public page" if page_read else "search-engine result only (page not fetched)"}
     if api:
         meta.update(source_api=api, api_id=str(c.get("source_id") or "")[:40] or None,
-                    verification_route={"freelancer": "Freelancer.com official API", "theirstack": "TheirStack licensed job-data API"}[api])
+                    verification_route={"freelancer": "Freelancer.com official API", "theirstack": "TheirStack licensed job-data API",
+                                        "bluesky": "Bluesky official AppView API"}[api])
         meta["discovered_via"] = f"{api}_api"
         if isinstance(c.get("facts"), dict):
             meta["facts"] = {k: v for k, v in c["facts"].items() if k in ("skills", "bid_count", "upgrades", "outsourcing_fit", "remote", "location")}
@@ -197,7 +200,7 @@ def to_record(c: dict) -> RawRecord:
             meta["facts"] = {k: v for k, v in c["facts"].items() if k in ("bid_count", "end_customer", "contract", "remote", "language", "replies")}
     if c.get("budget"):
         meta["budget"] = str(c["budget"])[:60]
-    verification = ("licensed_import" if api == "theirstack" else "api_verified" if api == "freelancer"
+    verification = ("licensed_import" if api == "theirstack" else "api_verified" if api in ("freelancer", "bluesky")
                     else "agent_reviewed" if page_read else "search_snippet_only")
     return RawRecord(source_key=key, source_id=url, url=url, title=title or quote[:120], body=quote,
                      verification=verification, created_at=published,
@@ -242,7 +245,7 @@ def apply_board_check(rec: RawRecord, chk: dict) -> RawRecord:
     return rec
 
 
-def verify_source(rec: RawRecord, fetch=None, fetch_freelancer=None, fetch_board=None) -> RawRecord:
+def verify_source(rec: RawRecord, fetch=None, fetch_freelancer=None, fetch_board=None, fetch_bsky=None) -> RawRecord:
     """Re-read the ORIGINAL post through the publisher's official API where one exists (approved Discourse forums, GitHub).
     On success the record carries the source's own title/date/text and verification 'api_verified' — no manual click needed.
     On failure the agent's reading is kept as 'agent_reviewed' with the failure noted; a missing/removed topic is rejected."""
@@ -262,6 +265,14 @@ def verify_source(rec: RawRecord, fetch=None, fetch_freelancer=None, fetch_board
         elif host in boards_reader.BOARD_HOSTS and rec.meta.get("board_listing"):
             chk = (fetch_board or boards_reader.check_listing)(rec.url, rec.title)
             apply_board_check(rec, chk)
+        elif rec.source_key == "bluesky":
+            from . import bsky_reader
+            t = (fetch_bsky or bsky_reader.fetch_post)(rec.url)
+            if not t:
+                raise Rejected("original post no longer exists (deleted by its author)")
+            rec.body = clean_text(t.get("text") or rec.body, limit=800)
+            rec.verification = "api_verified"
+            rec.meta.update(verification_route="Bluesky official AppView API (post re-checked)", contact=t["contact"])
         elif rec.source_key == "freelancer_com" and str(rec.meta.get("api_id") or "").isdigit():
             from . import freelancer_feed
             p = (fetch_freelancer or freelancer_feed.get_project)(int(rec.meta["api_id"]))

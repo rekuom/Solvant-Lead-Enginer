@@ -82,13 +82,27 @@ Set this once for the commands below: `export SUPABASE_URL=https://dfnaevcsergsp
    - **Upwork** and **Freelancer.com web pages**: their terms forbid automated access, and Upwork's robots rules block job search and RSS. Upwork arrives only through alert e-mails (account-activation step 3) or the owner's own use of the official Upwork connector in Claude. Freelancer is paused (3a).
    - **Workana, Guru, Truelancer, Malt**, **UK Business Forums** and the **Zapier community** (returns "Access Denied" to automated requests): behind bot challenges (Cloudflare, Incapsula and similar), and a challenge must not be bypassed. Use search-result text only (step 6), and keep those leads in Review until the owner checks them.
    - **Hacker News "Seeking freelancer" thread**: readable via its official API, but in November 2026 all 19 posts were sellers and none were buyers. Don't spend searches on it.
-   - **Reddit, Threads, LinkedIn, Facebook, Instagram, X**: never fetched. Social results are search snippets only and stay unverified.
+   - **Social platforms (audit 8 Dec 2026).** None can be read automatically with our current tools except Bluesky (4b):
+     - Reddit needs Reddit's written commercial approval;
+     - Threads needs Meta App Review for keyword search;
+     - X charges per read;
+     - LinkedIn and Facebook offer no post-search API, and scraping is prohibited;
+     - Instagram hashtag search needs a professional account plus App Review, and is limited to 30 hashtags a week;
+     - YouTube needs a free API key from the owner's Google account.
+
+     Claude's search tool refuses reddit.com and threads.net. Search-engine results for LinkedIn, Facebook, X, Instagram and YouTube returned only vendors and creators in the pilot. Never fetch these pages, and never work around a block. Social results are search snippets only and stay unverified.
 4. **Forum feed: hiring posts from the last 7 days** (kept running, not expanded). Run `python -m signal_engine.discovery.platform.forum_reader latest --days 7`. It covers the hiring sections of Make (Hire Help and Hire a Pro), n8n, Bubble, WeWeb, Activepieces, Latenode, the Shopify community job listings and the UiPath job board, and already drops sellers, unpaid, commission-only and internship posts. Each topic has a `kind`: `project_or_partner` or `employment`. Read the remaining topics with `forum_reader thread <urls…>` (at most 25).
 4a. **Business-problem signals (direct prospects beyond hiring boards).** Run `python -m signal_engine.discovery.platform.forum_reader signals --days 7 > out/agent/signals-YYYYMMDD.json`. It reads merchant and operator problem sections: Shopify community (Accounting & Taxes, Flow, Apps, Retail/POS, Shipping, Data & Analytics, Ask & Offer, Plus, Productivity, AI, Discussion) and the Make and n8n question boards. Read every item:
    - **Explicit request for outside help** (`solicited`, or wording like "hire", "pay someone", "recommend a developer or agency"): apply the buyer gate. Use `genuine_buyer` or `potential_buyer`.
    - **A business describing its own operational problem**, such as manual invoicing, stock sync across channels, duplicate CRM records, missed enquiries, slow support or disconnected systems: record it as `buyer_status: "potential_buyer"` with `qualification.intent: "problem_only"`, `kind: "customer"`, and a gate whose `why` begins "Problem only, no purchase request:". Never mark it `genuine_buyer`.
    - **Drop** vendors fishing for feedback, app developers, sellers, and hobby or DIY learning questions.
    - **Contact etiquette.** Use the topic's verified `contact.method`, and respect each community's rules. On the Shopify community, replies must give useful guidance; "I can help, contact me" posts are removed, and private messages need mutual consent after public discussion. So the approach for a problem-only prospect is a genuinely helpful public answer, never a pitch.
+4b. **Bluesky pilot (official API; measure for 7 days from 8 Dec 2026).** Run `python -m signal_engine.discovery.platform.bsky_reader latest --days 2 --out out/agent/bsky-YYYYMMDD.json`. It runs 20 short customer-language queries (English, German, French, Spanish, Dutch) on the official AppView API. It keeps posts with a business context, and drops adverts, links, guides and job posts. Read every candidate:
+   - **ask** (an explicit request for outside help or recommendations): apply the buyer gate.
+   - **problem** (a business describing its own problem): treat as in step 4a; it is never a confirmed buyer.
+   - **Drop** vendors, marketing tips and content posts. The filter can't catch all of them.
+
+   Contact is the post's verified `contact.method`: a public reply, or a message only when the author invites one. Never send unsolicited DMs. Pass the file to step 9 even when every candidate is dropped (write `"candidates": []` but keep its `searches`), so the feedback report measures Bluesky's yield. Stop the pilot if it still has 0 qualified leads after 7 days.
 5. **Breadth: about 20 searches** using the `WebSearch` tool (`mode: standard`), allocated by today's search plan across the strategies in the search set below. Prefer results from the last 7 days and skip undated marketplace results. **Never search Reddit or Threads**: they block Anthropic's crawler, and the block must not be worked around.
    - **Log every search, including those that found nothing**, as `{"strategy": "<tag>", "query": "<text>", "lang": "en", "kept": <candidates kept from it>}`.
    - Tag each candidate's `query` the same way: `"<strategy>: <query text>"`.
