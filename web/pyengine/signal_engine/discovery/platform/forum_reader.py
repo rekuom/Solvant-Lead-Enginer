@@ -147,6 +147,12 @@ def topic_text(d: dict, host: Optional[str] = None) -> dict:
     p = (d.get("post_stream") or {}).get("posts", [{}])[0]
     text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", p.get("cooked", "")))).strip()
     extra = {"contact": contact_state(host, d, text)} if host else {}
+    # availability evidence: an open thread is not an unawarded project — record the poster's own last activity and competition
+    posts = (d.get("post_stream") or {}).get("posts") or []
+    op = (posts[0] if posts else {}).get("username")
+    own = [q.get("created_at", "") for q in posts if q.get("username") == op]
+    extra["poster_last_post"] = max(own)[:10] if own else None
+    extra["other_repliers"] = len({q.get("username") for q in posts[1:] if q.get("username") != op})
     return {"title": d.get("title"), "created": str(d.get("created_at", ""))[:10], "closed": d.get("closed"), "text": text[:1500],
             "replies": max(0, int(d.get("posts_count") or 1) - 1), "seller": bool(SELLER_BODY.search(text[:600])), **extra}
 
