@@ -1305,6 +1305,32 @@
    "evidence": [],
    "review_date": "2026-11-19",
    "notes": "Multilingual discovery: local-language searches for business owners asking for automation help. Search-only: found through search-engine results by the scheduled Claude task; pages are not fetched; snippet leads are capped at priority B and verified by a human before any contact."
+  },
+  {
+   "key": "erp_communities",
+   "name": "ERPNext / Frappe community forum",
+   "family": "ecosystem_community",
+   "status": "permitted",
+   "collection": "api",
+   "connector": "discourse",
+   "enabled_by_default": false,
+   "pipelines": [
+    "A",
+    "B",
+    "C"
+   ],
+   "auth": "none",
+   "cost": "free",
+   "rate_limit": "",
+   "commercial_reuse": "unknown",
+   "contact_route": "public reply or invited private message on discuss.frappe.io",
+   "buying_intent_quality": "high",
+   "marketplace_rules": null,
+   "evidence": [
+    "https://discuss.frappe.io/robots.txt"
+   ],
+   "review_date": "2026-12-08",
+   "notes": "Discourse public JSON (category listing + topic). Jobs category: businesses implementing ERPNext (often UAE/KSA) hiring consultants and developers; many seller/job-seeker posts filtered out. Pilot 2026-12-08: 3 project buyers in ~3 months."
   }
  ]
 }

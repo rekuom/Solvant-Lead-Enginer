@@ -27,31 +27,38 @@ from typing import Iterable, Optional
 API = "https://api.bsky.app/xrpc"
 UA = {"User-Agent": "SolvantDiscovery/1.0 (low-volume lead research; read-only)", "Accept": "application/json"}
 DELAY_S = 1.0
-# (strategy tag, query) — short customer phrases; Bluesky requires every word to match
+# (strategy tag, query) — short customer phrases; Bluesky requires every word to match, so two or three words each
 QUERIES = [
-    ("bluesky_ask", "anyone recommend bookkeeper software"), ("bluesky_ask", "recommend someone website booking"),
-    ("bluesky_ask", "need someone automate"), ("bluesky_ask", "looking for developer small business"),
-    ("bluesky_ask", "anyone know chatbot website"), ("bluesky_ask", "recommend CRM small business"),
-    ("bluesky_ask", "help connecting shopify"), ("bluesky_ask", "anyone used zapier business"),
-    ("bluesky_ask", "happy to pay someone website"), ("bluesky_ask", "looking for freelancer automation"),
-    ("bluesky_problem", "spending hours invoices"), ("bluesky_problem", "manual data entry business"),
-    ("bluesky_problem", "spreadsheet nightmare business"), ("bluesky_problem", "missed calls customers business"),
-    ("bluesky_problem", "xero integration"), ("bluesky_problem", "quickbooks integration"),
-    ("bluesky_eu", "suche jemanden website automatisieren"), ("bluesky_eu", "quelqu'un pour automatiser"),
-    ("bluesky_eu", "busco alguien automatizar"), ("bluesky_eu", "iemand die kan automatiseren"),
+    ("bluesky_ask", "recommend bookkeeper"), ("bluesky_ask", "recommend CRM"), ("bluesky_ask", "recommend developer"),
+    ("bluesky_ask", "anyone know developer"), ("bluesky_ask", "need someone build"), ("bluesky_ask", "pay someone automate"),
+    ("bluesky_ask", "looking for automation"), ("bluesky_ask", "zapier help"), ("bluesky_ask", "chatbot for my business"),
+    ("bluesky_ask", "integrate shopify"), ("bluesky_ask", "booking system recommend"), ("bluesky_ask", "freelancer recommend website"),
+    ("bluesky_problem", "automate invoices"), ("bluesky_problem", "manual data entry"), ("bluesky_problem", "spreadsheet business"),
+    ("bluesky_problem", "missed calls"), ("bluesky_problem", "xero"), ("bluesky_problem", "quickbooks"), ("bluesky_problem", "crm nightmare"),
+    ("bluesky_eu", "kennt jemand automatisieren"), ("bluesky_eu", "recommandez logiciel"), ("bluesky_eu", "recomiendan software"),
+    ("bluesky_eu", "iemand automatiseren"),
 ]
 # a request: a question or an explicit ask for outside help
-ASK = re.compile(r"\?|\b(recommend\w*|anyone (know|use|tried)|looking for|need (someone|help|a)|can (someone|anyone)|hire|hiring someone|"
-                 r"happy to pay|willing to pay|suggestions?|advice|kennt jemand|empfehl\w*|suche|quelqu'un|recommand\w*|"
-                 r"busco|alguien|recomend\w*|iemand|aanrad\w*)\b", re.I)
-# a business context: the author runs or works for a business with the problem
-BUSINESS = re.compile(r"\b(my|our) (small )?(business|shop|store|company|clinic|practice|agency|salon|restaurant|cafe|studio|firm|team|clients?|customers?|"
-                      r"bookings?|invoices?|crm|website|etsy|shopify)\b|\b(small business|sole trader|landlord|bookkeeping|invoic\w*|"
-                      r"meine firma|mon entreprise|mi negocio|mijn bedrijf)\b", re.I)
-# sellers, adverts, job ads, link-bait
-NOT_BUYER = re.compile(r"\[for hire\]|\b(dm me|we help|i help|i build|we build|our (app|tool|platform|service|agency)|check out|link in bio|"
-                       r"sign up|free trial|book a (call|demo)|#hiring|we'?re hiring|job (alert|opening)|apply (now|here)|"
-                       r"learn how|step-by-step|guide|webinar|newsletter|promo|discount|% off)\b|https?://", re.I)
+ASK = re.compile(r"\?|\b(recommend\w*|anyone (know|use|tried|got|have)|does anyone|looking for|need (someone|help|an?|some)|can (someone|anyone)|"
+                 r"who can|where (can|do) (i|we) find|is there (an?|any) (tool|app|way|software|service|plugin)|any (tips|ideas|suggestions)|"
+                 r"hire|hiring (someone|a)|pay someone|happy to pay|willing to pay|suggestions?|advice|"
+                 r"kennt jemand|empfehl\w*|suche|quelqu'un|recommand\w*|conseil\w*|busco|alguien|recomend\w*|iemand|aanrad\w*|tips)\b", re.I)
+_BIZ_NOUN = (r"business|biz|shop|store|online store|company|startup|clinic|practice|dental|surgery|agency|salon|spa|restaurant|cafe|bakery|"
+             r"bar|pub|hotel|b&b|guest ?house|holiday lets?|airbnb|rentals?|properties|lettings|estate agency|accountancy|bookkeeping|"
+             r"law firm|firm|studio|gym|charity|nonprofit|school|nursery|workshop|warehouse|brand|label|team|staff|employees|"
+             r"clients?|customers?|orders?|invoices?|quotes?|bookings?|appointments?|payroll|crm|inventory|stock|pos|till|website|"
+             r"etsy|shopify|woocommerce|amazon store|ebay store")
+BUSINESS = re.compile(rf"\b(my|our|the|a|an) ([\w-]+ )?({_BIZ_NOUN})\b|\b(small business|smb|sme|sole trader|self[- ]employed|freelance business|"
+                      r"landlord|tenants?|clients?|customers?|invoic\w*|bookkeep\w*|payroll|my etsy|my shopify|e-?commerce|"
+                      r"firma|unternehmen|kunden|rechnung\w*|laden|praxis|entreprise|factur\w*|boutique|cabinet|negocio|empresa|clientes|"
+                      r"tienda|bedrijf|klanten|factur\w*|winkel)\b", re.I)
+# sellers, adverts, job ads and own-content promotion; a link alone is NOT a reason to drop (buyers link their site or stack)
+NOT_BUYER = re.compile(r"\[for hire\]|#forhire|\bhire me\b|\b(we|i) (help|build|automate|create|offer|design)\b|\bour (app|tool|platform|service|"
+                       r"agency|software|solution|course|team can)\b|\bdm (me|us) (for|to get)\b|\bcheck out (our|my)\b|\blink in bio\b|"
+                       r"\bsign up\b|\bfree trial\b|\bbook a (free )?(call|demo|consultation)\b|#hiring\b|\bwe'?re hiring\b|"
+                       r"\bjob (alert|opening)\b|\bapply (now|here|today)\b|\b(read|see) (our|my) (new |latest )?(guide|blog|post|article)\b|"
+                       r"\bwebinar\b|\bnewsletter\b|\bpromo code\b|\bdiscount\b|\d+% off\b|#ad\b|\bsponsored\b|"
+                       r"\bis now (available|live|in)\b|\bnew release\b|\bjust saw\b|\bpro tip\b|\bhere'?s (your|one|a) (tip|guide)\b", re.I)
 _PM = re.compile(r"\b(dm|message|email|e-mail|contact) me\b|\bmy (dms|inbox) (are|is) open\b|\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b", re.I)
 
 

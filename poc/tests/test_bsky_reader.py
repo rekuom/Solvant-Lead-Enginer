@@ -49,3 +49,40 @@ class Ingest(unittest.TestCase):
         c = self.cand()
         c["url"] = "https://www.linkedin.com/posts/x-1"
         self.assertNotEqual(ai.to_record(c).verification, "api_verified")
+
+
+class RealisticExamples(unittest.TestCase):
+    """False-negative guard: realistic owner posts must survive the filter; adverts must not."""
+    BUYERS = [
+        "Can anyone recommend someone who could connect our Shopify store to Xero? Doing it by hand every Friday. shop is mysoapco.co.uk",
+        "Does anyone know a freelancer who builds booking systems? Our salon still takes appointments by phone and we miss half the calls.",
+        "Happy to pay someone to sort out our CRM - HubSpot keeps duplicating contacts. Details here: https://example.org/brief",
+        "Is there a tool that turns emailed invoices into QuickBooks entries? I run a small plumbing business and it eats my evenings.",
+        "Kennt jemand einen Freelancer, der unsere Rechnungen aus Shopify automatisch in DATEV bringt?",
+        "Quelqu'un peut me conseiller un outil pour automatiser les factures de mon entreprise ?",
+        "Looking for help building a simple chatbot for my B&B website so guests get answers at night. Any recommendations?",
+        "We're a 6-person accountancy and still copy client data between three systems. Who can integrate these for us?",
+    ]
+    PROBLEMS = [
+        "Spent four hours today copying Etsy orders into a spreadsheet. There has to be a better way for my shop.",
+        "Our restaurant's online bookings and the till never match. Every Monday I reconcile by hand.",
+    ]
+    ADVERTS = [
+        "We help small businesses automate invoices! Book a free call: https://agency.example",
+        "[For Hire] Zapier & Make expert, DM me for a quote",
+        "WooCommerce Xero Integration 1.9.16 is now available https://plugins.example",
+        "Pro tip for small business owners: set up a text-back for missed calls. Read our new guide https://x.example",
+        "Our app connects your Shopify store to QuickBooks in minutes. Free trial today!",
+    ]
+
+    def test_buyers_kept_as_asks(self):
+        for t in self.BUYERS:
+            self.assertEqual(bs.classify(t), "ask", t)
+
+    def test_problems_kept(self):
+        for t in self.PROBLEMS:
+            self.assertEqual(bs.classify(t), "problem", t)
+
+    def test_adverts_dropped(self):
+        for t in self.ADVERTS:
+            self.assertIsNone(bs.classify(t), t)

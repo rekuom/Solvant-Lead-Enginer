@@ -36,7 +36,7 @@ export function buyerName(g: Gate, organisation?: string | null): string {
 
 /** Mirrors solvant.contact_route(): direct = public reply on a community forum; marketplace = proposal needs an account there. */
 export function contactRoute(url: string): "direct" | "marketplace" | "unknown" {
-  if (/^https:\/\/(community\.make\.com|community\.n8n\.io|community\.airtable\.com|forum\.bubble\.io|community\.weweb\.io|community\.activepieces\.com|community\.latenode\.com|community\.shopify\.com|forum\.uipath\.com|community\.glideapps\.com|community\.softr\.io|community\.retool\.com|github\.com)\//i.test(url)) return "direct";
+  if (/^https:\/\/(community\.make\.com|community\.n8n\.io|community\.airtable\.com|forum\.bubble\.io|community\.weweb\.io|community\.activepieces\.com|community\.latenode\.com|community\.shopify\.com|forum\.uipath\.com|community\.glideapps\.com|community\.softr\.io|community\.retool\.com|discuss\.frappe\.io|github\.com)\//i.test(url)) return "direct";
   if (/^https:\/\/(www\.)?(codeur\.com|peopleperhour\.com|freelancermap\.de|upwork\.com|freelancer\.[a-z.]+|malt\.[a-z.]+|workana\.com|twago\.[a-z.]+|guru\.com)\//i.test(url)) return "marketplace";
   return "unknown";
 }

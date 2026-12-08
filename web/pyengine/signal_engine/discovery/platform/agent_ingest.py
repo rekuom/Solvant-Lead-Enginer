@@ -35,7 +35,7 @@ ENGINE = "claude-agent+rules-2026.11"
 
 # host suffix -> registry key (order matters: first match wins)
 PLATFORMS = [
-    ("community.n8n.io", "n8n_community"), ("community.make.com", "make_community"), ("community.zapier.com", "zapier_community"),
+    ("community.n8n.io", "n8n_community"), ("discuss.frappe.io", "erp_communities"), ("community.make.com", "make_community"), ("community.zapier.com", "zapier_community"),
     ("powerusers.microsoft.com", "power_platform_community"), ("community.powerplatform.com", "power_platform_community"),
     ("community.hubspot.com", "hubspot_salesforce_pipedrive_zoho_ghl"), ("community.shopify.com", "shopify_woo_xero_qbo_airtable_notion_bubble_webflow_stripe"),
     ("community.airtable.com", "shopify_woo_xero_qbo_airtable_notion_bubble_webflow_stripe"), ("indiehackers.com", "indie_hackers"),
@@ -72,7 +72,7 @@ PLATFORMS = [
 # official/licensed APIs whose candidates arrive from a feed module (not from a page the agent read)
 API_SOURCES = {"freelancer": "freelancer_com", "theirstack": "theirstack", "bluesky": "bluesky"}
 # platforms whose pages the agent may read (public forums / GitHub, low volume, robots.txt permitting)
-PAGE_READ_ALLOWED = {"n8n_community", "make_community", "zapier_community", "power_platform_community", "indie_hackers",
+PAGE_READ_ALLOWED = {"n8n_community", "erp_communities", "make_community", "zapier_community", "power_platform_community", "indie_hackers",
                      "hubspot_salesforce_pipedrive_zoho_ghl", "shopify_woo_xero_qbo_airtable_notion_bubble_webflow_stripe",
                      "github_issues", "uk_business_forums", "eu_freelance_boards", "peopleperhour"}
 # never acceptable, whatever the route

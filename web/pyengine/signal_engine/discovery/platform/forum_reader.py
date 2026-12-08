@@ -33,6 +33,7 @@ FORUMS = [  # (host, category slug, category id) — public hiring categories (r
     ("community.make.com", "hire-a-pro", 50),
     ("community.shopify.com", "job-listings", 334),
     ("forum.uipath.com", "uipath-jobs", 26),
+    ("discuss.frappe.io", "job", 63),          # ERPNext/Frappe users (often UAE/KSA SMEs) hiring implementers
 ]
 FORUM_HOSTS = {h for h, _, _ in FORUMS}
 DELAY_S = 1.5
@@ -65,7 +66,8 @@ PM_INVITE = re.compile(r"\b(send|drop|shoot) (me|us) an? (private |direct |quick
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b", re.I)
 FORUM_NAMES = {"community.make.com": "Make community", "community.n8n.io": "n8n community", "forum.bubble.io": "Bubble forum",
                "community.weweb.io": "WeWeb community", "community.activepieces.com": "Activepieces community",
-               "community.latenode.com": "Latenode community", "community.shopify.com": "Shopify community", "forum.uipath.com": "UiPath forum"}
+               "community.latenode.com": "Latenode community", "community.shopify.com": "Shopify community", "forum.uipath.com": "UiPath forum",
+               "discuss.frappe.io": "ERPNext/Frappe forum"}
 
 
 def poster_active(host: str, username: str, get=None) -> Optional[bool]:
