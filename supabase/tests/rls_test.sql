@@ -449,6 +449,31 @@ select pg_temp.expect_error('select solvant.enforce_retention()', 'retention job
 select pg_temp.expect_error('select solvant._apply_retention()', 'retention internals not callable through the API');
 reset role;
 
+-- 7b. YouTube API policy: comment text not refreshed within 30 days, or deleted on YouTube, is redacted ------------------
+insert into solvant.opportunities (canonical_url, source_key, url, title, body_excerpt, verification, pipeline, discovered_at, meta)
+values ('https://www.youtube.com/watch?v=t1&lc=stale', 'youtube_comments', 'https://www.youtube.com/watch?v=t1&lc=stale', 'Can you build this for my salon?',
+        'Can you build this for my salon?', 'api_verified', 'A_DIRECT_SME', now() - interval '40 days', '{}'::jsonb),
+       ('https://www.youtube.com/watch?v=t1&lc=fresh', 'youtube_comments', 'https://www.youtube.com/watch?v=t1&lc=fresh', 'Need this for my shop',
+        'Need this for my shop', 'api_verified', 'A_DIRECT_SME', now() - interval '40 days',
+        jsonb_build_object('source_check', jsonb_build_object('status', 'open', 'checked_at', now()::text))),
+       ('https://www.youtube.com/watch?v=t1&lc=gone', 'youtube_comments', 'https://www.youtube.com/watch?v=t1&lc=gone', 'Will pay someone',
+        'Will pay someone', 'api_verified', 'A_DIRECT_SME', now() - interval '2 days', '{}'::jsonb);
+update solvant.opportunities set source_state = 'removed' where canonical_url = 'https://www.youtube.com/watch?v=t1&lc=gone';
+select set_config('request.headers', json_build_object('x-signal-token', (select v from t_codes where k = 'ingest'))::text, false);
+set role anon;
+select pg_temp.check((solvant.redact_stale_youtube('') ->> 'redacted')::int = 2, 'stale and deleted YouTube comments redacted');
+reset role;
+select set_config('request.headers', '', false);
+select pg_temp.check((select body_excerpt is null and title like 'YouTube comment (text removed%' from solvant.opportunities where canonical_url like '%lc=stale')
+                     and (select body_excerpt is null from solvant.opportunities where canonical_url like '%lc=gone')
+                     and (select body_excerpt = 'Need this for my shop' from solvant.opportunities where canonical_url like '%lc=fresh'),
+                     'refreshed YouTube comment kept; redacted rows keep URL and dates only');
+select set_config('request.jwt.claims', '', false);
+set role anon;
+select pg_temp.expect_error($q$select solvant.redact_stale_youtube('wrong-token')$q$, 'redaction needs the discovery token');
+reset role;
+delete from solvant.opportunities where canonical_url like 'https://www.youtube.com/watch?v=t1&lc=%';
+
 -- 8. notifications are private ---------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 select pg_temp.check((select count(*) from solvant.notifications) = 0, 'users only see their own notifications');

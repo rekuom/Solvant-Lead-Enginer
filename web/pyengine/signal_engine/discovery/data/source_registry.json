@@ -1331,6 +1331,31 @@
    ],
    "review_date": "2026-12-08",
    "notes": "Discourse public JSON (category listing + topic). Jobs category: businesses implementing ERPNext (often UAE/KSA) hiring consultants and developers; many seller/job-seeker posts filtered out. Pilot 2026-12-08: 3 project buyers in ~3 months."
+  },
+  {
+   "key": "youtube_comments",
+   "name": "YouTube comments (Data API v3)",
+   "family": "social",
+   "status": "permitted",
+   "collection": "api",
+   "connector": "youtube_reader",
+   "enabled_by_default": false,
+   "pipelines": [
+    "A",
+    "D"
+   ],
+   "auth": "api key (network secret X-Goog-Api-Key for www.googleapis.com)",
+   "cost": "free (10,000 quota units/day)",
+   "rate_limit": "search 100 units; comment reads 1 unit; run cap 1,500 units",
+   "commercial_reuse": "YouTube API Services Terms; 30-day refresh-or-delete for stored data",
+   "contact_route": "public reply to the comment from the owner's YouTube account",
+   "buying_intent_quality": "medium",
+   "marketplace_rules": null,
+   "evidence": [
+    "https://developers.google.com/youtube/terms/developer-policies"
+   ],
+   "review_date": "2026-12-09",
+   "notes": "Official API only. Comments under business-automation tutorials where owners ask for the setup to be done. Text stored as a short excerpt without author identity; refreshed daily, redacted after 30 days without refresh or when deleted (solvant.redact_stale_youtube)."
   }
  ]
 }

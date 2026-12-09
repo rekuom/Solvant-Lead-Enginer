@@ -111,6 +111,22 @@ Set this once for the commands below: `export SUPABASE_URL=https://dfnaevcsergsp
    - **Drop** vendors, marketing tips and content posts. The filter can't catch all of them.
 
    Contact is the post's verified `contact.method`: a public reply, or a message only when the author invites one. Never send unsolicited DMs. Pass the file to step 9 even when every candidate is dropped (write `"candidates": []` but keep its `searches`), so the feedback report measures Bluesky's yield. Stop the pilot if it still has 0 qualified leads after 7 days.
+4c. **YouTube comments (official Data API v3).**
+   1. Run `python -m signal_engine.discovery.platform.youtube_reader recheck` first. It re-reads stored comments, marks deleted ones removed and redacts any text not refreshed within 30 days, as YouTube's developer policies require.
+   2. Then run `python -m signal_engine.discovery.platform.youtube_reader latest --days 30 --out out/agent/youtube-YYYYMMDD.json`. A run is capped at 1,500 quota units; a search costs 100 and reading a video's comments costs 1.
+   3. The collector labels each comment `explicit_buyer`, `potential_buyer`, `vendor` or `hiring`. Confirm each with the buyer gate:
+      - a commenter asking the creator or anyone to do the work for their business is a buyer;
+      - a creator or agency advertising is `promotion`;
+      - a job seeker is recruitment.
+   4. Contact is a public reply to the comment from the owner's own YouTube account (YouTube has no private messages). Never store commenter names or channels.
+   5. If the run prints NOT CONFIGURED, the API key network secret is missing. Report that, and never substitute other results.
+
+4d. **Reddit and Facebook: manual import only (no authorised automated access).**
+   - Reddit commercial use needs Reddit's written Data API approval, and the project has none. Facebook has no public post API for groups.
+   - Never fetch, scrape or log into either.
+   - The owner submits posts they find on the website's **Add leads** page: choose "Reddit Data API" or "Facebook Groups" as the source, then paste the URL, the date and the post text.
+   - These records arrive as `user_submitted` in Review, and the Review-queue step qualifies them with the same buyer gate.
+
 5. **Breadth: about 20 searches** using the `WebSearch` tool (`mode: standard`), allocated by today's search plan across the strategies in the search set below. Prefer results from the last 7 days and skip undated marketplace results. **Never search Reddit or Threads**: they block Anthropic's crawler, and the block must not be worked around.
    - **Log every search, including those that found nothing**, as `{"strategy": "<tag>", "query": "<text>", "lang": "en", "kept": <candidates kept from it>}`.
    - Tag each candidate's `query` the same way: `"<strategy>: <query text>"`.
